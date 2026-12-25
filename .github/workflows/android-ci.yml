@@ -27,8 +27,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # The legacy SDK package "tools" is no longer published. Install only
+      # platform-tools here; the required platform/build-tools are installed below.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Accept Android SDK licenses
         run: yes | sdkmanager --licenses >/dev/null || true
