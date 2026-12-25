@@ -430,7 +430,7 @@ private fun formatGoal(habit: HabitRecord): String = when {
     habit.kind == HabitKind.CHECK -> "1 time"
     habit.kind == HabitKind.AMOUNT && habit.unit == "ml" && habit.target >= 1000 ->
         java.lang.String.format(java.util.Locale.US, "%.2f", habit.target / 1000f).trimEnd('0').trimEnd('.') + " L"
-    else habit.target.toString() + " " + habit.unit
+    else -> habit.target.toString() + " " + habit.unit
 }
 
 private fun formatIncrement(value: Int, habit: HabitRecord): String =
