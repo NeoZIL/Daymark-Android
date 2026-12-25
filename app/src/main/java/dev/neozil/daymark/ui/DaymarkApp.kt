@@ -66,6 +66,9 @@ import dev.neozil.daymark.core.Appreciation
 import dev.neozil.daymark.core.AppreciationLibrary
 import dev.neozil.daymark.data.ActivitySession
 import dev.neozil.daymark.data.ActivitySessionStore
+import dev.neozil.daymark.data.WellnessStore
+import dev.neozil.daymark.data.WellnessEntry
+import dev.neozil.daymark.data.WellnessMetric
 import dev.neozil.daymark.data.HabitStore
 import dev.neozil.daymark.data.SleepStore
 import dev.neozil.daymark.ui.screens.CalendarScreen
@@ -85,7 +88,7 @@ import kotlin.math.roundToInt
 private enum class Destination(val label: String, val icon: ImageVector, val visible: Boolean = true) {
     TODAY("Today", Icons.Outlined.Home),
     HABITS("Habits", Icons.Outlined.CheckCircle),
-    CALENDAR("Calendar", Icons.Outlined.CalendarMonth),
+    CALENDAR("History", Icons.Outlined.CalendarMonth),
     INSIGHTS("Insights", Icons.Outlined.BarChart),
     SETTINGS("Settings", Icons.Outlined.Settings, visible = false),
     HABIT_DETAIL("Habit details", Icons.Outlined.CheckCircle, visible = false)
@@ -106,6 +109,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     val store = remember(context) { HabitStore(context.applicationContext) }
     val sleepStore = remember(context) { SleepStore(context.applicationContext) }
     val activitySessionStore = remember(context) { ActivitySessionStore(context.applicationContext) }
+    val wellnessStore = remember(context) { WellnessStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val today = LocalDate.now()
     val todayKey = today.toString()
@@ -118,6 +122,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     var history by remember { mutableStateOf<List<HabitDaySummary>>(emptyList()) }
     var sleepSessions by remember { mutableStateOf<List<SleepSession>>(emptyList()) }
     var activitySessions by remember { mutableStateOf<List<ActivitySession>>(emptyList()) }
+    var calorieEntries by remember { mutableStateOf<List<WellnessEntry>>(emptyList()) }
+    var weightEntries by remember { mutableStateOf<List<WellnessEntry>>(emptyList()) }
     var appreciation by remember { mutableStateOf<Appreciation?>(null) }
     var currentTimeMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     var sleepGoalHours by rememberSaveable { mutableStateOf(8) }
@@ -140,6 +146,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
         }
         sleepSessions = withContext(Dispatchers.IO) { sleepStore.getSessions() }
         activitySessions = withContext(Dispatchers.IO) { activitySessionStore.getSessions() }
+        calorieEntries = withContext(Dispatchers.IO) { wellnessStore.getEntries(WellnessMetric.CALORIE_INTAKE, today.minusDays(30).toString(), todayKey) }
+        weightEntries = withContext(Dispatchers.IO) { wellnessStore.getEntries(WellnessMetric.BODY_WEIGHT, today.minusDays(365).toString(), todayKey) }
     }
 
     LaunchedEffect(store, todayKey) { refreshAll() }
@@ -307,7 +315,17 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 }
             }
             Destination.CALENDAR -> CalendarScreen(habits = habits, history = history, modifier = screenModifier)
-            Destination.INSIGHTS -> InsightsScreen(habits = habits, history = history, todayTotals = todayTotals, modifier = screenModifier)
+            Destination.INSIGHTS -> InsightsScreen(
+                habits = habits, history = history, todayTotals = todayTotals,
+                calorieEntries = calorieEntries, weightEntries = weightEntries,
+                onAddCalories = { amount, note ->
+                    refreshAfter { withContext(Dispatchers.IO) { wellnessStore.addCalories(LocalDate.now(), amount, note) } }
+                },
+                onAddWeight = { amount, unit ->
+                    refreshAfter { withContext(Dispatchers.IO) { wellnessStore.addWeight(LocalDate.now(), amount, unit) } }
+                },
+                modifier = screenModifier
+            )
             Destination.SETTINGS -> SettingsScreen(
                 darkTheme = darkTheme,
                 onDarkThemeChange = onDarkThemeChange,
