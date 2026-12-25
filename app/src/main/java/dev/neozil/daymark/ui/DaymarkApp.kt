@@ -274,6 +274,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 onUndoProgress = onUndoProgress,
                 onCustomProgress = { customHabit = it },
                 onOpenHabit = openHabit,
+                onEditHabit = { editingHabit = it },
                 onOpenSettings = { previousDestinationName = current.name; destinationName = Destination.SETTINGS.name },
                 modifier = screenModifier
             )
