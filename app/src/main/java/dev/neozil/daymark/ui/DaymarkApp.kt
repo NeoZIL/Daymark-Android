@@ -62,6 +62,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.util.Locale
+import kotlin.math.roundToInt
 
 private enum class Destination(val label: String, val icon: ImageVector, val visible: Boolean = true) {
     TODAY("Today", Icons.Outlined.Home),
@@ -312,15 +314,35 @@ private fun HabitEditorDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = targetText,
-                            onValueChange = { targetText = it.filter(Char::isDigit).take(7) },
+                            onValueChange = {
+                                targetText = if (kind == HabitKind.AMOUNT)
+                                    it.filter { ch -> ch.isDigit() || ch == '.' }.take(9)
+                                else it.filter(Char::isDigit).take(7)
+                            },
                             modifier = Modifier.weight(1f), singleLine = true,
                             label = { Text("Daily goal") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = if (kind == HabitKind.AMOUNT) KeyboardType.Decimal else KeyboardType.Number
+                            )
                         )
                         if (kind == HabitKind.AMOUNT) {
                             Column {
-                                FilterChip(selected = unitChoice == "ml", onClick = { unitChoice = "ml" }, label = { Text("ml") })
-                                FilterChip(selected = unitChoice == "L", onClick = { unitChoice = "L" }, label = { Text("L") })
+                                FilterChip(selected = unitChoice == "ml", onClick = {
+                                    if (unitChoice == "L") {
+                                        val litres = targetText.toDoubleOrNull() ?: 1.0
+                                        targetText = String.format(Locale.US, "%.3f", litres * 1000.0)
+                                            .trimEnd('0').trimEnd('.')
+                                    }
+                                    unitChoice = "ml"
+                                }, label = { Text("ml") })
+                                FilterChip(selected = unitChoice == "L", onClick = {
+                                    if (unitChoice == "ml") {
+                                        val millilitres = targetText.toDoubleOrNull() ?: 1000.0
+                                        targetText = String.format(Locale.US, "%.3f", millilitres / 1000.0)
+                                            .trimEnd('0').trimEnd('.')
+                                    }
+                                    unitChoice = "L"
+                                }, label = { Text("L") })
                             }
                         } else Text("times", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -373,10 +395,11 @@ private fun HabitEditorDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val entered = targetText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                    val entered = targetText.toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0
                     val baseUnit = if (kind == HabitKind.AMOUNT) "ml"
                         else if (kind == HabitKind.COUNT) "times" else "time"
-                    val baseTarget = if (kind == HabitKind.AMOUNT && unitChoice == "L") entered * 1000 else entered
+                    val baseTarget = if (kind == HabitKind.AMOUNT && unitChoice == "L")
+                        (entered * 1000.0).roundToInt() else entered.roundToInt()
                     val increments = quickAddsText.split(",").mapNotNull { it.trim().toIntOrNull() }
                         .filter { it > 0 }.distinct().take(3)
                     val palette = colors[colorIndex]
