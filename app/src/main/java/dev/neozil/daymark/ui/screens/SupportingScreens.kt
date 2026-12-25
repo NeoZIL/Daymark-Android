@@ -120,8 +120,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import dev.neozil.daymark.core.HabitDaySummary
 import dev.neozil.daymark.core.DailyGoalProgress
@@ -625,7 +625,8 @@ fun InsightsScreen(
                 }
             }
         }
-    }    if (showCaloriesDialog) {
+    }
+    if (showCaloriesDialog) {
         AlertDialog(
             onDismissRequest = { showCaloriesDialog = false },
             title = { Text("Add calorie entry") },
