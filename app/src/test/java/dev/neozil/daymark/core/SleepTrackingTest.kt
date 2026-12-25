@@ -42,4 +42,24 @@ class SleepTrackingTest {
         assertEquals(date, SleepTracking.sessionDate(session, zone))
         assertEquals(50L, SleepTracking.durationMinutes(session))
     }
+
+    @Test fun completedSleepMustLastAtLeastOneMinute() {
+        assertEquals(true, SleepTracking.validCompletedInterval(at(22), at(22, 1)))
+        assertEquals(false, SleepTracking.validCompletedInterval(at(22), at(22, 0)))
+        assertEquals(false, SleepTracking.validCompletedInterval(at(22, 1), at(22)))
+    }
+
+    @Test fun touchingSleepIntervalsDoNotOverlapButSharedMinutesDo() {
+        assertEquals(false, SleepTracking.intervalsOverlap(at(20), at(21), at(21), at(22)))
+        assertEquals(true, SleepTracking.intervalsOverlap(at(20), at(22), at(21), at(23)))
+        assertEquals(true, SleepTracking.intervalsOverlap(at(20), null, at(21), at(22)))
+    }
+
+    @Test fun overnightSleepIsGroupedByItsWakeDateForYesterdayHistory() {
+        val start = date.minusDays(1).atTime(22, 30).atZone(zone).toInstant().toEpochMilli()
+        val wake = date.atTime(6, 45).atZone(zone).toInstant().toEpochMilli()
+        val session = SleepSession(4, start, wake, SleepKind.NIGHT_SLEEP)
+        assertEquals(date, SleepTracking.sessionDate(session, zone))
+        assertEquals(495L, SleepTracking.durationMinutes(session, wake))
+    }
 }
