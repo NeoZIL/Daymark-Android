@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -70,17 +71,19 @@ private enum class Destination(val label: String, val icon: ImageVector, val vis
 
 @Composable
 fun DaymarkRoot() {
-    DaymarkTheme { DaymarkApp() }
+    var darkTheme by rememberSaveable { mutableStateOf(isSystemInDarkTheme()) }
+    DaymarkTheme(darkTheme = darkTheme) {
+        DaymarkApp(darkTheme = darkTheme, onDarkThemeChange = { darkTheme = it })
+    }
 }
 
 @Composable
-private fun DaymarkApp() {
+private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     val store = remember(context) { HabitStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val today = remember { LocalDate.now() }
     val todayKey = today.toString()
-    var darkTheme by rememberSaveable { mutableStateOf(false) }
     var destinationName by rememberSaveable { mutableStateOf(Destination.TODAY.name) }
     var habits by remember { mutableStateOf<List<HabitRecord>>(emptyList()) }
     var todayTotals by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
@@ -158,7 +161,7 @@ private fun DaymarkApp() {
             Destination.INSIGHTS -> InsightsScreen(habits = habits, history = history, todayTotals = todayTotals, modifier = screenModifier)
             Destination.SETTINGS -> SettingsScreen(
                 darkTheme = darkTheme,
-                onDarkThemeChange = { darkTheme = it },
+                onDarkThemeChange = onDarkThemeChange,
                 onBack = { destinationName = Destination.TODAY.name },
                 modifier = screenModifier
             )
