@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import dev.neozil.daymark.core.AmountUnits
 import dev.neozil.daymark.core.HabitDaySummary
 import dev.neozil.daymark.core.HabitKind
 import dev.neozil.daymark.core.HabitRecord
@@ -62,7 +63,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class Destination(val label: String, val icon: ImageVector, val visible: Boolean = true) {
@@ -330,16 +330,14 @@ private fun HabitEditorDialog(
                                 FilterChip(selected = unitChoice == "ml", onClick = {
                                     if (unitChoice == "L") {
                                         val litres = targetText.toDoubleOrNull() ?: 1.0
-                                        targetText = String.format(Locale.US, "%.3f", litres * 1000.0)
-                                            .trimEnd('0').trimEnd('.')
+                                        targetText = AmountUnits.formatInput(AmountUnits.convert(litres, "L", "ml"))
                                     }
                                     unitChoice = "ml"
                                 }, label = { Text("ml") })
                                 FilterChip(selected = unitChoice == "L", onClick = {
                                     if (unitChoice == "ml") {
                                         val millilitres = targetText.toDoubleOrNull() ?: 1000.0
-                                        targetText = String.format(Locale.US, "%.3f", millilitres / 1000.0)
-                                            .trimEnd('0').trimEnd('.')
+                                        targetText = AmountUnits.formatInput(AmountUnits.convert(millilitres, "ml", "L"))
                                     }
                                     unitChoice = "L"
                                 }, label = { Text("L") })
@@ -398,8 +396,8 @@ private fun HabitEditorDialog(
                     val entered = targetText.toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0
                     val baseUnit = if (kind == HabitKind.AMOUNT) "ml"
                         else if (kind == HabitKind.COUNT) "times" else "time"
-                    val baseTarget = if (kind == HabitKind.AMOUNT && unitChoice == "L")
-                        (entered * 1000.0).roundToInt() else entered.roundToInt()
+                    val baseTarget = if (kind == HabitKind.AMOUNT)
+                        AmountUnits.toMillilitres(entered, unitChoice) else entered.roundToInt()
                     val increments = quickAddsText.split(",").mapNotNull { it.trim().toIntOrNull() }
                         .filter { it > 0 }.distinct().take(3)
                     val palette = colors[colorIndex]
