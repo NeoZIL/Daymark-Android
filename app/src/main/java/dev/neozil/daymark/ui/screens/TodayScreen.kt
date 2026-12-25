@@ -1,14 +1,6 @@
 package dev.neozil.daymark.ui.screens
 
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,301 +12,277 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowUndo
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DirectionsWalk
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import dev.neozil.daymark.core.HabitKind
 import dev.neozil.daymark.core.HabitProgress
-import dev.neozil.daymark.ui.HabitItem
+import dev.neozil.daymark.core.HabitRecord
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 @Composable
 fun TodayScreen(
-    habits: List<HabitItem>,
-    onToggleHabit: (String) -> Unit,
+    habits: List<HabitRecord>,
+    todayTotals: Map<String, Int>,
+    onAddProgress: (String, Int) -> Unit,
+    onUndoProgress: (String) -> Unit,
+    onCustomProgress: (HabitRecord) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val completionStates = habits.map { it.completed }
-    val completed = HabitProgress.completedCount(completionStates)
-    val progress = HabitProgress.ratio(completionStates)
+    val completed = HabitProgress.completedCount(todayTotals, habits)
+    val progress = HabitProgress.ratio(todayTotals, habits)
     val today = LocalDate.now()
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp)
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
     ) {
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(Modifier.weight(1f)) {
                 Text(
-                    today.format(DateTimeFormatter.ofPattern("EEEE · MMM d")).uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    letterSpacing = 1.2.sp
+                    today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(5.dp))
-                Text("Make today count.", style = MaterialTheme.typography.headlineLarge)
+                Text("Today", style = MaterialTheme.typography.headlineLarge)
             }
-            IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-            ) {
+            IconButton(onClick = onOpenSettings) {
                 Icon(Icons.Outlined.Settings, contentDescription = "Settings")
             }
         }
 
-        Spacer(Modifier.height(22.dp))
-        ProgressOverviewCard(completed = completed, total = habits.size, progress = progress)
-        Spacer(Modifier.height(22.dp))
-        WeekStrip(today = today)
-        Spacer(Modifier.height(26.dp))
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Your habits", style = MaterialTheme.typography.headlineMedium)
-                Text("Little things add up.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            }
-            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(50)) {
-                Text(
-                    "$completed/${habits.size} done",
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-
-        habits.forEachIndexed { index, habit ->
-            HabitCard(habit = habit, onToggle = { onToggleHabit(habit.id) })
-            if (index != habits.lastIndex) Spacer(Modifier.height(10.dp))
-        }
-
-        Spacer(Modifier.height(18.dp))
-        GentleReminderCard()
-        Spacer(Modifier.height(110.dp))
-    }
-}
-
-@Composable
-private fun ProgressOverviewCard(completed: Int, total: Int, progress: Float) {
-    val colors = MaterialTheme.colorScheme
-    val animatedProgress by animateFloatAsState(
-        targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-        label = "daily-progress"
-    )
-    Surface(
-        color = colors.primaryContainer,
-        contentColor = colors.onPrimaryContainer,
-        shape = RoundedCornerShape(32.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(18.dp)
+        Spacer(Modifier.height(12.dp))
+        Card(
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(116.dp)) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val stroke = 9.dp.toPx()
-                    drawArc(
-                        color = colors.onPrimaryContainer.copy(alpha = 0.12f),
-                        startAngle = -90f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
-                    )
-                    drawArc(
-                        brush = Brush.sweepGradient(listOf(colors.primary, colors.secondary, colors.primary)),
-                        startAngle = -90f,
-                        sweepAngle = 360f * animatedProgress,
-                        useCenter = false,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
-                    )
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${(animatedProgress * 100).toInt()}%", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text("done", style = MaterialTheme.typography.labelSmall, color = colors.onPrimaryContainer.copy(alpha = 0.72f))
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text("TODAY'S RHYTHM", style = MaterialTheme.typography.labelMedium, letterSpacing = 1.3.sp, color = colors.onPrimaryContainer.copy(alpha = 0.7f))
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    when {
-                        total == 0 -> "A fresh start"
-                        completed == total -> "Beautifully done!"
-                        completed == 0 -> "Start gently."
-                        else -> "You're finding your flow."
-                    },
-                    style = MaterialTheme.typography.titleLarge
-                )
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    if (total == 0) "Add a habit to begin." else "$completed of $total habits completed",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onPrimaryContainer.copy(alpha = 0.76f)
-                )
-                Spacer(Modifier.height(13.dp))
+            Column(Modifier.fillMaxWidth().padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.LocalFireDepartment, contentDescription = null, modifier = Modifier.size(17.dp), tint = colors.primary)
-                    Spacer(Modifier.width(5.dp))
-                    Text("Keep your rhythm going", style = MaterialTheme.typography.labelMedium)
+                    Column(Modifier.weight(1f)) {
+                        Text("DAILY PROGRESS", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("$completed of ${habits.size} goals reached",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                    Text("${(progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
+                Spacer(Modifier.height(12.dp))
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f)
+                )
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    if (habits.isEmpty()) "Add a habit to start building your rhythm."
+                    else "Every entry counts. Keep going at your pace.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
+                )
             }
         }
-    }
-}
 
-@Composable
-private fun WeekStrip(today: LocalDate) {
-    val start = today.minusDays((today.dayOfWeek.value - 1).toLong())
-    val formatter = DateTimeFormatter.ofPattern("EE")
-    Column {
+        Spacer(Modifier.height(24.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("This week", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.weight(1f))
-            Text("A steady pace", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f)) {
+                Text("Your habits", style = MaterialTheme.typography.titleLarge)
+                Text("Tap an amount to log progress", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = CircleShape) {
+                Text("$completed/${habits.size}", modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-            repeat(7) { index ->
-                val date = start.plusDays(index.toLong())
-                val selected = date == today
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(19.dp))
-                        .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
-                        .border(
-                            width = if (selected) 0.dp else 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                            shape = RoundedCornerShape(19.dp)
-                        )
-                        .padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        date.format(formatter).take(1),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        date.dayOfMonth.toString(),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(7.dp))
-                    Box(
-                        Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
-                    )
+
+        if (habits.isEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp)) {
+                    Text("Start with one small habit", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Create a simple check-in, a count goal, or an amount goal such as drinking 2 litres of water.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else {
+            habits.forEach { habit ->
+                val total = todayTotals[habit.id] ?: 0
+                HabitProgressCard(
+                    habit = habit,
+                    total = total,
+                    onAdd = { amount -> onAddProgress(habit.id, amount) },
+                    onUndo = { onUndoProgress(habit.id) },
+                    onCustom = { onCustomProgress(habit) }
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+        Spacer(Modifier.height(88.dp))
+    }
+}
+
+@Composable
+private fun HabitProgressCard(
+    habit: HabitRecord,
+    total: Int,
+    onAdd: (Int) -> Unit,
+    onUndo: () -> Unit,
+    onCustom: () -> Unit
+) {
+    val complete = HabitProgress.isComplete(total, habit.target)
+    val ratio = HabitProgress.progressRatio(total, habit.target)
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.fillMaxWidth().padding(15.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(color = Color(habit.tintColor), shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.size(44.dp)) {
+                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                        Icon(iconFor(habit.iconKey), contentDescription = null,
+                            tint = Color(habit.accentColor), modifier = Modifier.size(23.dp))
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(habit.title, style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(habit.category, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (complete) {
+                    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = CircleShape) {
+                        Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Goal met", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(13.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(formatAmount(total, habit), style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(6.dp))
+                Text("of ${formatGoal(habit)}", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                if (total > 0) {
+                    IconButton(onClick = onUndo, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Outlined.ArrowUndo, contentDescription = "Undo last entry",
+                            modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { ratio },
+                modifier = Modifier.fillMaxWidth().height(6.dp),
+                color = if (complete) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+            Spacer(Modifier.height(12.dp))
+            when (habit.kind) {
+                HabitKind.CHECK -> {
+                    FilledTonalButton(
+                        onClick = { onAdd(1) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !complete
+                    ) {
+                        Icon(Icons.Outlined.Check, contentDescription = null)
+                        Spacer(Modifier.width(7.dp))
+                        Text(if (complete) "Completed today" else "Mark as done")
+                    }
+                }
+                HabitKind.COUNT, HabitKind.AMOUNT -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        habit.quickAdds.take(3).forEach { increment ->
+                            AssistChip(
+                                onClick = { onAdd(increment) },
+                                label = { Text("+${formatIncrement(increment, habit)}") }
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        OutlinedButton(onClick = onCustom, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp)) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("Custom")
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-@Composable
-private fun HabitCard(habit: HabitItem, onToggle: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(24.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)),
-        modifier = Modifier.fillMaxWidth().animateContentSize()
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 13.dp, end = 10.dp, top = 13.dp, bottom = 13.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(49.dp)
-                    .clip(RoundedCornerShape(17.dp))
-                    .background(habit.tint),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(habit.icon, contentDescription = null, tint = habit.accent, modifier = Modifier.size(23.dp))
-            }
-            Spacer(Modifier.width(13.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    habit.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (habit.completed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    textDecoration = if (habit.completed) TextDecoration.LineThrough else TextDecoration.None,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(habit.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Checkbox(
-                checked = habit.completed,
-                onCheckedChange = { onToggle() },
-                colors = CheckboxDefaults.colors(
-                    checkedColor = MaterialTheme.colorScheme.primary,
-                    uncheckedColor = MaterialTheme.colorScheme.outline
-                )
-            )
-        }
-    }
+private fun formatAmount(value: Int, habit: HabitRecord): String = when {
+    habit.kind == HabitKind.CHECK -> if (value > 0) "Done" else "Not yet"
+    habit.kind == HabitKind.AMOUNT && habit.unit == "ml" && value >= 1000 ->
+        "${(value / 1000f).let { "%.1f".format(it).trimEnd('0').trimEnd('.') }} L"
+    habit.kind == HabitKind.AMOUNT -> "$value ${habit.unit}"
+    else -> "$value ${habit.unit.ifBlank { "times" }}"
 }
 
-@Composable
-private fun GentleReminderCard() {
-    Surface(
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        shape = RoundedCornerShape(25.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.62f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("✳", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.tertiary)
-            }
-            Spacer(Modifier.width(13.dp))
-            Column {
-                Text("A gentle reminder", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(2.dp))
-                Text("You don't have to do it all. Just begin.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.78f))
-            }
-        }
-    }
+private fun formatGoal(habit: HabitRecord): String = when {
+    habit.kind == HabitKind.CHECK -> "1 time"
+    habit.kind == HabitKind.AMOUNT && habit.unit == "ml" && habit.target >= 1000 ->
+        "${(habit.target / 1000f).let { "%.1f".format(it).trimEnd('0').trimEnd('.') }} L"
+    else -> "${habit.target} ${habit.unit}"
+}
+
+private fun formatIncrement(value: Int, habit: HabitRecord): String =
+    if (habit.kind == HabitKind.AMOUNT && habit.unit == "ml" && value >= 1000) "${value / 1000} L"
+    else if (habit.kind == HabitKind.AMOUNT) "$value ${habit.unit}"
+    else "$value"
+
+private fun iconFor(key: String): ImageVector = when (key) {
+    "water" -> Icons.Outlined.WaterDrop
+    "read" -> Icons.Outlined.MenuBook
+    "move" -> Icons.Outlined.DirectionsWalk
+    "mind" -> Icons.Outlined.SelfImprovement
+    else -> Icons.Outlined.CheckCircle
 }
