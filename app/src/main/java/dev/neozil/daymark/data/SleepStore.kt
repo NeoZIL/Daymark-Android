@@ -72,18 +72,44 @@ class SleepStore(context: Context) : SQLiteOpenHelper(context, "daymark_sleep.db
             "end_at IS NULL", null) > 0
     }
 
-    /** Correct a saved sleep/rest session. Completed sessions must last at least one minute. */
+    /**
+     * Correct a saved sleep/rest session. The transaction prevents overlapping records,
+     * and a failed correction leaves the original row untouched.
+     */
     fun editSession(sessionId: Long, startAt: Long, endAt: Long?, kind: SleepKind): Boolean {
-        if (endAt != null && endAt - startAt < 60_000L) return false
-        val values = ContentValues().apply {
-            put("start_at", startAt)
-            if (endAt == null) putNull("end_at") else put("end_at", endAt)
-            put("kind", kind.name)
+        if (endAt != null && !SleepTracking.validCompletedInterval(startAt, endAt)) return false
+        val db = writableDatabase
+        db.beginTransaction()
+        return try {
+            val candidateEnd = endAt ?: Long.MAX_VALUE
+            val overlaps = db.query(
+                "sleep_sessions",
+                arrayOf("id"),
+                "id != ? AND start_at < ? AND (end_at IS NULL OR end_at > ?)",
+                arrayOf(sessionId.toString(), candidateEnd.toString(), startAt.toString()),
+                null, null, null, "1"
+            ).use { it.moveToFirst() }
+            if (overlaps) return false
+
+            val values = ContentValues().apply {
+                put("start_at", startAt)
+                if (endAt == null) putNull("end_at") else put("end_at", endAt)
+                put("kind", kind.name)
+            }
+            val updated = db.update(
+                "sleep_sessions", values, "id = ?", arrayOf(sessionId.toString())
+            ) == 1
+            if (updated) db.setTransactionSuccessful()
+            updated
+        } finally {
+            db.endTransaction()
         }
-        return writableDatabase.update("sleep_sessions", values, "id = ?", arrayOf(sessionId.toString())) == 1
     }
 
+    /** Delete completed history only; an active timer must be stopped explicitly. */
     fun deleteSession(sessionId: Long): Boolean =
-        writableDatabase.delete("sleep_sessions", "id = ?", arrayOf(sessionId.toString())) == 1
+        writableDatabase.delete(
+            "sleep_sessions", "id = ? AND end_at IS NOT NULL", arrayOf(sessionId.toString())
+        ) == 1
 
 }
