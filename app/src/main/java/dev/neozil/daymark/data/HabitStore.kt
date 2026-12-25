@@ -1,0 +1,161 @@
+package dev.neozil.daymark.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import dev.neozil.daymark.core.HabitDaySummary
+import dev.neozil.daymark.core.HabitKind
+import dev.neozil.daymark.core.HabitLog
+import dev.neozil.daymark.core.HabitRecord
+
+/**
+ * Small offline-first store. Each tap is an immutable dated log entry;
+ * totals and history are derived from those entries rather than UI state.
+ */
+class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE habits (
+                id TEXT PRIMARY KEY NOT NULL,
+                title TEXT NOT NULL,
+                category TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                target INTEGER NOT NULL,
+                unit TEXT NOT NULL,
+                quick_adds TEXT NOT NULL,
+                icon_key TEXT NOT NULL,
+                accent_color INTEGER NOT NULL,
+                tint_color INTEGER NOT NULL,
+                created_on TEXT NOT NULL
+            )""".trimIndent()
+        )
+        db.execSQL(
+            """CREATE TABLE habit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                habit_id TEXT NOT NULL,
+                log_date TEXT NOT NULL,
+                amount INTEGER NOT NULL,
+                logged_at INTEGER NOT NULL,
+                FOREIGN KEY(habit_id) REFERENCES habits(id) ON DELETE CASCADE
+            )""".trimIndent()
+        )
+        db.execSQL("CREATE INDEX index_habit_logs_date ON habit_logs(log_date)")
+        db.execSQL("CREATE INDEX index_habit_logs_habit_date ON habit_logs(habit_id, log_date)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+
+    fun getHabits(): List<HabitRecord> {
+        val result = mutableListOf<HabitRecord>()
+        readableDatabase.query("habits", null, null, null, null, null, "created_on ASC").use { c ->
+            while (c.moveToNext()) {
+                result += HabitRecord(
+                    id = c.getString(c.getColumnIndexOrThrow("id")),
+                    title = c.getString(c.getColumnIndexOrThrow("title")),
+                    category = c.getString(c.getColumnIndexOrThrow("category")),
+                    kind = HabitKind.fromKey(c.getString(c.getColumnIndexOrThrow("kind"))),
+                    target = c.getInt(c.getColumnIndexOrThrow("target")),
+                    unit = c.getString(c.getColumnIndexOrThrow("unit")),
+                    quickAdds = c.getString(c.getColumnIndexOrThrow("quick_adds"))
+                        .split(",").mapNotNull { it.toIntOrNull() }.ifEmpty { listOf(1) },
+                    iconKey = c.getString(c.getColumnIndexOrThrow("icon_key")),
+                    accentColor = c.getLong(c.getColumnIndexOrThrow("accent_color")),
+                    tintColor = c.getLong(c.getColumnIndexOrThrow("tint_color")),
+                    createdOn = c.getString(c.getColumnIndexOrThrow("created_on"))
+                )
+            }
+        }
+        return result
+    }
+
+    fun insertHabit(habit: HabitRecord) {
+        val values = ContentValues().apply {
+            put("id", habit.id)
+            put("title", habit.title)
+            put("category", habit.category)
+            put("kind", habit.kind.key)
+            put("target", habit.target.coerceAtLeast(1))
+            put("unit", habit.unit)
+            put("quick_adds", habit.quickAdds.filter { it > 0 }.distinct().joinToString(",").ifBlank { "1" })
+            put("icon_key", habit.iconKey)
+            put("accent_color", habit.accentColor)
+            put("tint_color", habit.tintColor)
+            put("created_on", habit.createdOn)
+        }
+        writableDatabase.insertOrThrow("habits", null, values)
+    }
+
+    fun addLog(habitId: String, date: String, amount: Int) {
+        require(amount > 0) { "Progress amount must be positive." }
+        val values = ContentValues().apply {
+            put("habit_id", habitId)
+            put("log_date", date)
+            put("amount", amount)
+            put("logged_at", System.currentTimeMillis())
+        }
+        writableDatabase.insertOrThrow("habit_logs", null, values)
+    }
+
+    fun undoLastLog(habitId: String, date: String): Boolean {
+        val db = writableDatabase
+        val cursor = db.rawQuery(
+            "SELECT id FROM habit_logs WHERE habit_id = ? AND log_date = ? ORDER BY logged_at DESC, id DESC LIMIT 1",
+            arrayOf(habitId, date)
+        )
+        val id = cursor.use { if (it.moveToFirst()) it.getLong(0) else null } ?: return false
+        return db.delete("habit_logs", "id = ?", arrayOf(id.toString())) > 0
+    }
+
+    fun getTotalsForDate(date: String): Map<String, Int> {
+        val totals = linkedMapOf<String, Int>()
+        readableDatabase.rawQuery(
+            "SELECT habit_id, SUM(amount) FROM habit_logs WHERE log_date = ? GROUP BY habit_id",
+            arrayOf(date)
+        ).use { c ->
+            while (c.moveToNext()) totals[c.getString(0)] = c.getInt(1)
+        }
+        return totals
+    }
+
+    fun getHistory(startDate: String, endDate: String): List<HabitDaySummary> {
+        val days = linkedMapOf<String, MutableMap<String, Int>>()
+        readableDatabase.rawQuery(
+            """SELECT log_date, habit_id, SUM(amount)
+               FROM habit_logs WHERE log_date >= ? AND log_date <= ?
+               GROUP BY log_date, habit_id ORDER BY log_date ASC""".trimIndent(),
+            arrayOf(startDate, endDate)
+        ).use { c ->
+            while (c.moveToNext()) {
+                val day = c.getString(0)
+                val totals = days.getOrPut(day) { linkedMapOf() }
+                totals[c.getString(1)] = c.getInt(2)
+            }
+        }
+        return days.map { (date, totals) -> HabitDaySummary(date, totals) }
+    }
+
+    fun getLogsForDate(date: String): List<HabitLog> {
+        val logs = mutableListOf<HabitLog>()
+        readableDatabase.query(
+            "habit_logs", null, "log_date = ?", arrayOf(date), null, null, "logged_at DESC, id DESC"
+        ).use { c ->
+            while (c.moveToNext()) {
+                logs += HabitLog(
+                    id = c.getLong(c.getColumnIndexOrThrow("id")),
+                    habitId = c.getString(c.getColumnIndexOrThrow("habit_id")),
+                    date = c.getString(c.getColumnIndexOrThrow("log_date")),
+                    amount = c.getInt(c.getColumnIndexOrThrow("amount")),
+                    loggedAt = c.getLong(c.getColumnIndexOrThrow("logged_at"))
+                )
+            }
+        }
+        return logs
+    }
+
+    companion object {
+        private const val DATABASE_NAME = "daymark.db"
+        private const val DATABASE_VERSION = 1
+    }
+}
