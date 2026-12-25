@@ -1,8 +1,8 @@
 # Daymark product blueprint — multi-reference specification
 
-**Revision:** 1.0  
+**Revision:** 1.1  
 **Research date:** 25 December 2026  
-**Status:** Product definition for staged implementation
+**Status:** Updated with the expressive Today dashboard and timestamped Sleep & Rest module; staged implementation continues.
 
 Daymark is an original Android habit and personal-progress product. No single reference app is the base. The uploaded videos, Habitual, Loop, Asusual, Kadam, Streak, Tsuzuku and Habitized are independent references for selected interactions, feature behaviours and design patterns.
 
@@ -21,9 +21,11 @@ Daymark is an original Android habit and personal-progress product. No single re
 
 ### 2.1 Today
 - Date header and a day/week/grid view selector.
-- Overall daily progress ring and compact completed / remaining summary.
-- Today's habits grouped by user categories or optional time-of-day groups.
-- Each habit row shows icon, name, today's value, goal, progress, status and a context-specific log action.
+- Large, animated dotted daily-completion indicator with a distinct 100% “Daily goal reached” state.
+- A “Today’s Progress” section with completed-goal count and a compact progress bar.
+- Modular, responsive habit tiles arranged in a two-column dashboard grid; tiles support different visual treatments and controls by tracking type.
+- A prominent Sleep & Rest module near daily progress, showing wake-up time today, evening bedtime target, active session state, nap totals and recent dated history.
+- Core reference modules: Steps (count/progress graph), Water (amount/quick-adds), Workout (check-in), and Sleep (timestamped sleep/rest sessions).
 - Optional Today's Tasks section, independent of recurring habits.
 - Empty state with a clear create action.
 - A compact bottom navigation for Today, Habits, Calendar and Insights; settings live in a top-level settings entry.
@@ -159,7 +161,7 @@ Daymark is an original Android habit and personal-progress product. No single re
 ## 6. Style direction
 
 ### 6.1 Product identity
-- Daymark's own botanical/earthy identity: sage, deep forest, warm neutral surfaces, with distinct per-habit colour accents.
+- Daymark's own expressive identity: cobalt and periwinkle as core accents, supported by rose, warm amber and calm neutral surfaces, with distinct per-habit colour accents.
 - Avoid copying Habitual's exact palette, typography or screen composition.
 - Use 12 or more accessible theme seeds as a user-selectable feature later.
 - Support dynamic colour on Android 12+ as an optional mode, but preserve readable semantic colours and stable per-habit colours.

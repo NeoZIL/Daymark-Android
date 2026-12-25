@@ -137,6 +137,8 @@ fun TodayScreen(
             color = MaterialTheme.colorScheme.primary,
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
+        Spacer(Modifier.height(14.dp))
+        SleepTrackerCard(sleepSessions, currentTimeMillis, onStartSleep, onEndSleep)
         Spacer(Modifier.height(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -157,7 +159,7 @@ fun TodayScreen(
                 Column(Modifier.padding(20.dp)) {
                     Text("Start with one small habit", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
-                    Text("Add Steps, Water or Workout as a daily widget. Sleep & rest has its own timer and history below.",
+                    Text("Add Steps, Water or Workout as a daily widget. Sleep & rest has its own timer and saved history.",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -174,8 +176,6 @@ fun TodayScreen(
             }
             Spacer(Modifier.height(10.dp))
         }
-        Spacer(Modifier.height(12.dp))
-        SleepTrackerCard(sleepSessions, currentTimeMillis, onStartSleep, onEndSleep)
         Spacer(Modifier.height(96.dp))
     }
 }
