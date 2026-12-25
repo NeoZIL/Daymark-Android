@@ -52,7 +52,9 @@ import dev.neozil.daymark.core.AmountUnits
 import dev.neozil.daymark.core.HabitDaySummary
 import dev.neozil.daymark.core.HabitKind
 import dev.neozil.daymark.core.HabitRecord
+import dev.neozil.daymark.core.SleepSession
 import dev.neozil.daymark.data.HabitStore
+import dev.neozil.daymark.data.SleepStore
 import dev.neozil.daymark.ui.screens.CalendarScreen
 import dev.neozil.daymark.ui.screens.HabitsScreen
 import dev.neozil.daymark.ui.screens.HabitDetailScreen
@@ -61,6 +63,7 @@ import dev.neozil.daymark.ui.screens.SettingsScreen
 import dev.neozil.daymark.ui.screens.TodayScreen
 import dev.neozil.daymark.ui.theme.DaymarkTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -88,6 +91,7 @@ fun DaymarkRoot() {
 private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     val store = remember(context) { HabitStore(context.applicationContext) }
+    val sleepStore = remember(context) { SleepStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val today = LocalDate.now()
     val todayKey = today.toString()
@@ -98,6 +102,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     var archivedHabits by remember { mutableStateOf<List<HabitRecord>>(emptyList()) }
     var todayTotals by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var history by remember { mutableStateOf<List<HabitDaySummary>>(emptyList()) }
+    var sleepSessions by remember { mutableStateOf<List<SleepSession>>(emptyList()) }
+    var currentTimeMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var editingHabit by remember { mutableStateOf<HabitRecord?>(null) }
     var deleteCandidate by remember { mutableStateOf<HabitRecord?>(null) }
@@ -114,9 +120,17 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
         history = withContext(Dispatchers.IO) {
             store.getHistory(today.minusYears(10).toString(), today.toString())
         }
+        sleepSessions = withContext(Dispatchers.IO) { sleepStore.getSessions() }
     }
 
     LaunchedEffect(store, todayKey) { refreshAll() }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            currentTimeMillis = System.currentTimeMillis()
+        }
+    }
 
     fun refreshAfter(change: suspend () -> Unit) {
         scope.launch {
@@ -136,6 +150,12 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     }
     val onUndoProgress: (String) -> Unit = { id ->
         refreshAfter { withContext(Dispatchers.IO) { store.undoLastLog(id, todayKey) } }
+    }
+    val onStartSleep: () -> Unit = {
+        refreshAfter { withContext(Dispatchers.IO) { sleepStore.startSession(System.currentTimeMillis()) } }
+    }
+    val onEndSleep: () -> Unit = {
+        refreshAfter { withContext(Dispatchers.IO) { sleepStore.finishActiveSession(System.currentTimeMillis()) } }
     }
 
     Scaffold(
@@ -167,6 +187,10 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
             Destination.TODAY -> TodayScreen(
                 habits = habits,
                 todayTotals = todayTotals,
+                sleepSessions = sleepSessions,
+                currentTimeMillis = currentTimeMillis,
+                onStartSleep = onStartSleep,
+                onEndSleep = onEndSleep,
                 onAddProgress = onAddProgress,
                 onUndoProgress = onUndoProgress,
                 onCustomProgress = { customHabit = it },
@@ -295,10 +319,11 @@ private fun HabitEditorDialog(
     onSave: (HabitRecord) -> Unit
 ) {
     val colors = listOf(
-        Pair(0xFF386B55L, 0xFFDCEFE3L),
-        Pair(0xFF347A9AL, 0xFFDCEFF7L),
-        Pair(0xFF8B6946L, 0xFFF1E5D2L),
-        Pair(0xFF785B91L, 0xFFECE2F5L)
+        Pair(0xFF5A58C9L, 0xFFE6E6FFL),
+        Pair(0xFF386EBDL, 0xFFDCE9FFL),
+        Pair(0xFFB95D83L, 0xFFF8E0E9L),
+        Pair(0xFFC27B2DL, 0xFFFFEBD2L),
+        Pair(0xFF7652A6L, 0xFFEDE3FFL)
     )
     var title by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.title ?: "") }
     var category by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.category ?: "Personal") }

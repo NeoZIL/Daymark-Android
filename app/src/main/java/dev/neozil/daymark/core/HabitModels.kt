@@ -22,8 +22,8 @@ data class HabitRecord(
     val unit: String = "",
     val quickAdds: List<Int> = listOf(1),
     val iconKey: String = "check",
-    val accentColor: Long = 0xFF386B55,
-    val tintColor: Long = 0xFFDCEFE3,
+    val accentColor: Long = 0xFF5A58C9,
+    val tintColor: Long = 0xFFE6E6FF,
     val createdOn: String = LocalDate.now().toString(),
     val archived: Boolean = false,
     val sortOrder: Int = 0

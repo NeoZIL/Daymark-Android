@@ -1,68 +1,70 @@
 package dev.neozil.daymark.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 private val DaymarkLightColors = lightColorScheme(
     primary = Forest,
-    onPrimary = PaperBright,
+    onPrimary = Color.White,
     primaryContainer = Mint,
     onPrimaryContainer = ForestDeep,
-    secondary = Sage,
-    onSecondary = PaperBright,
-    secondaryContainer = ColorTokens.SageWash,
-    onSecondaryContainer = ForestDeep,
-    tertiary = ColorTokens.Clay,
-    onTertiary = Ink,
+    secondary = Color(0xFFB94F83),
+    onSecondary = Color.White,
+    secondaryContainer = Rose,
+    onSecondaryContainer = Color(0xFF58213B),
+    tertiary = Color(0xFFB66C20),
+    onTertiary = Color.White,
+    tertiaryContainer = Butter,
+    onTertiaryContainer = Color(0xFF4B2B08),
     background = Paper,
     onBackground = Ink,
     surface = PaperBright,
     onSurface = Ink,
-    surfaceVariant = ColorTokens.SurfaceVariant,
+    surfaceVariant = Color(0xFFECEBF5),
     onSurfaceVariant = MutedInk,
-    outline = ColorTokens.Outline,
-    outlineVariant = ColorTokens.OutlineSoft
+    outline = Color(0xFF8586A0),
+    outlineVariant = Color(0xFFDAD9E8),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF3F2FA),
+    surfaceContainer = Color(0xFFEDECF6),
+    surfaceContainerHigh = Color(0xFFE5E4F0),
+    surfaceContainerHighest = Color(0xFFDEDEEB)
 )
 
 private val DaymarkDarkColors = darkColorScheme(
     primary = DarkMint,
-    onPrimary = ForestDeep,
-    primaryContainer = Forest,
-    onPrimaryContainer = Mint,
-    secondary = Color(0xFFB7CCB9),
-    onSecondary = ForestDeep,
-    secondaryContainer = DarkSurfaceHigh,
-    onSecondaryContainer = Mint,
-    tertiary = Color(0xFFEBC4A5),
-    onTertiary = DarkCanvas,
+    onPrimary = Color(0xFF25266D),
+    primaryContainer = Color(0xFF373A91),
+    onPrimaryContainer = Color(0xFFE4E4FF),
+    secondary = Color(0xFFFFB4D0),
+    onSecondary = Color(0xFF641B3A),
+    secondaryContainer = Color(0xFF812F54),
+    onSecondaryContainer = Color(0xFFFFD9E6),
+    tertiary = Color(0xFFFFC28B),
+    onTertiary = Color(0xFF512B00),
+    tertiaryContainer = Color(0xFF74420D),
+    onTertiaryContainer = Color(0xFFFFDDBB),
     background = DarkCanvas,
-    onBackground = Color(0xFFE6EDE6),
+    onBackground = Color(0xFFF0EEFF),
     surface = DarkSurface,
-    onSurface = Color(0xFFE6EDE6),
+    onSurface = Color(0xFFF0EEFF),
     surfaceVariant = DarkSurfaceHigh,
-    onSurfaceVariant = Color(0xFFB4C1B7),
-    outline = Color(0xFF87958B),
-    outlineVariant = Color(0xFF39483E)
+    onSurfaceVariant = Color(0xFFC4C1DF),
+    outline = Color(0xFF9290B3),
+    outlineVariant = Color(0xFF484765),
+    surfaceContainerLowest = Color(0xFF101020),
+    surfaceContainerLow = Color(0xFF1D1D34),
+    surfaceContainer = DarkSurface,
+    surfaceContainerHigh = DarkSurfaceHigh,
+    surfaceContainerHighest = Color(0xFF3A3A5C)
 )
-
-private object ColorTokens {
-    val SageWash = Color(0xFFE8EFE7)
-    val Clay = Color(0xFFE8CDBA)
-    val SurfaceVariant = Color(0xFFEBEFE8)
-    val Outline = Color(0xFF89978D)
-    val OutlineSoft = Color(0xFFDCE4DA)
-}
 
 @Composable
 fun DaymarkTheme(
@@ -70,24 +72,15 @@ fun DaymarkTheme(
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    val colors = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme ->
-            dynamicDarkColorScheme(context)
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            dynamicLightColorScheme(context)
-        darkTheme -> DaymarkDarkColors
-        else -> DaymarkLightColors
-    }
-
+    // A deliberate cobalt-first palette, distinct from the previous green theme.
+    val colors = if (darkTheme) DaymarkDarkColors else DaymarkLightColors
     val shapes = Shapes(
-        extraSmall = RoundedCornerShape(4.dp),
-        small = RoundedCornerShape(8.dp),
-        medium = RoundedCornerShape(12.dp),
-        large = RoundedCornerShape(16.dp),
-        extraLarge = RoundedCornerShape(24.dp)
+        extraSmall = RoundedCornerShape(8.dp),
+        small = RoundedCornerShape(14.dp),
+        medium = RoundedCornerShape(20.dp),
+        large = RoundedCornerShape(28.dp),
+        extraLarge = RoundedCornerShape(36.dp)
     )
-
     MaterialTheme(
         colorScheme = colors,
         typography = DaymarkTypography,
