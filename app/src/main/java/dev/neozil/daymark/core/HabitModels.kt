@@ -24,7 +24,9 @@ data class HabitRecord(
     val iconKey: String = "check",
     val accentColor: Long = 0xFF386B55,
     val tintColor: Long = 0xFFDCEFE3,
-    val createdOn: String = LocalDate.now().toString()
+    val createdOn: String = LocalDate.now().toString(),
+    val archived: Boolean = false,
+    val sortOrder: Int = 0
 )
 
 data class HabitLog(
