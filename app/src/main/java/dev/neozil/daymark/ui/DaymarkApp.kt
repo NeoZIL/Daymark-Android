@@ -34,6 +34,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +56,11 @@ import dev.neozil.daymark.core.AmountUnits
 import dev.neozil.daymark.core.HabitDaySummary
 import dev.neozil.daymark.core.HabitKind
 import dev.neozil.daymark.core.HabitRecord
+import dev.neozil.daymark.core.TrackingMode
+import dev.neozil.daymark.core.WidgetLayout
+import dev.neozil.daymark.core.ProgressStyle
+import dev.neozil.daymark.core.MeasurementFrequency
+import dev.neozil.daymark.core.HabitSymbolLibrary
 import dev.neozil.daymark.core.SleepSession
 import dev.neozil.daymark.data.HabitStore
 import dev.neozil.daymark.data.SleepStore
@@ -351,6 +357,15 @@ private fun HabitEditorDialog(
     var title by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.title ?: "") }
     var category by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.category ?: "Personal") }
     var kind by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.kind ?: HabitKind.COUNT) }
+    var trackingMode by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.trackingMode ?: TrackingMode.COUNTER) }
+    var goalEnabled by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.goalEnabled ?: true) }
+    var countsTowardDailyGoal by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.countsTowardDailyGoal ?: true) }
+    var scheduleDays by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.scheduleDays?.toSet() ?: (1..7).toSet()) }
+    var widgetLayout by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.widgetLayout ?: WidgetLayout.EXPRESSIVE) }
+    var progressStyle by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.progressStyle ?: ProgressStyle.DOTTED_RING) }
+    var measurementFrequency by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.measurementFrequency ?: MeasurementFrequency.DAILY) }
+    var symbolSearch by rememberSaveable(initialHabit?.id) { mutableStateOf("") }
+    var showAllSymbols by rememberSaveable(initialHabit?.id) { mutableStateOf(false) }
     var targetText by rememberSaveable(initialHabit?.id) {
         mutableStateOf(
             if (initialHabit?.kind == HabitKind.AMOUNT && initialHabit.target >= 1000 && initialHabit.target % 1000 == 0)
@@ -398,14 +413,39 @@ private fun HabitEditorDialog(
                 Text("How do you track it?", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilterChip(selected = kind == HabitKind.CHECK, onClick = {
-                        kind = HabitKind.CHECK; targetText = "1"; unitChoice = "time"; quickAddsText = "1"
+                        kind = HabitKind.CHECK; trackingMode = TrackingMode.CHECK_IN; targetText = "1"; unitChoice = "time"; quickAddsText = "1"
                     }, label = { Text("Check-in") })
                     FilterChip(selected = kind == HabitKind.COUNT, onClick = {
-                        kind = HabitKind.COUNT; targetText = "8"; unitChoice = "times"; quickAddsText = "1,2,3"
+                        kind = HabitKind.COUNT; trackingMode = TrackingMode.COUNTER; targetText = "8"; unitChoice = "times"; quickAddsText = "1,2,3"
                     }, label = { Text("Count") })
                     FilterChip(selected = kind == HabitKind.AMOUNT, onClick = {
-                        kind = HabitKind.AMOUNT; targetText = "2"; unitChoice = "L"; quickAddsText = "100,150,200"
+                        kind = HabitKind.AMOUNT; trackingMode = TrackingMode.AMOUNT; targetText = "2000"; unitChoice = "ml"; quickAddsText = "100,250,300"
                     }, label = { Text("Amount") })
+                    FilterChip(selected = trackingMode == TrackingMode.SESSION, onClick = {
+                        kind = HabitKind.COUNT; trackingMode = TrackingMode.SESSION
+                        targetText = "30"; unitChoice = "min"; quickAddsText = "15,30,45"
+                    }, label = { Text("Session") })
+                    FilterChip(selected = trackingMode == TrackingMode.MEASUREMENT, onClick = {
+                        kind = HabitKind.AMOUNT; trackingMode = TrackingMode.MEASUREMENT
+                        targetText = "0"; unitChoice = "kg"; quickAddsText = "0.1,0.2"
+                        goalEnabled = false
+                    }, label = { Text("Measure") })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Daily target", style = MaterialTheme.typography.titleSmall)
+                        Text("Optional. Turn it off for tracking without a target.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = goalEnabled, onCheckedChange = { goalEnabled = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Include in today's goal", style = MaterialTheme.typography.titleSmall)
+                        Text("Independent from long-term habit progress.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = countsTowardDailyGoal, onCheckedChange = { countsTowardDailyGoal = it })
                 }
                 if (kind != HabitKind.CHECK) {
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -423,49 +463,43 @@ private fun HabitEditorDialog(
                             )
                         )
                         if (kind == HabitKind.AMOUNT) {
-                            Column {
-                                FilterChip(selected = unitChoice == "ml", onClick = {
-                                    if (unitChoice == "L") {
-                                        val litres = targetText.toDoubleOrNull() ?: 1.0
-                                        targetText = AmountUnits.formatInput(AmountUnits.convert(litres, "L", "ml"))
-                                    }
-                                    unitChoice = "ml"
-                                }, label = { Text("ml") })
-                                FilterChip(selected = unitChoice == "L", onClick = {
-                                    if (unitChoice == "ml") {
-                                        val millilitres = targetText.toDoubleOrNull() ?: 1000.0
-                                        targetText = AmountUnits.formatInput(AmountUnits.convert(millilitres, "ml", "L"))
-                                    }
-                                    unitChoice = "L"
-                                }, label = { Text("L") })
-                            }
+                            OutlinedTextField(
+                                value = unitChoice, onValueChange = { unitChoice = it.take(16) },
+                                modifier = Modifier.width(94.dp), singleLine = true, label = { Text("Unit") }
+                            )
                         } else Text("times", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     OutlinedTextField(
                         value = quickAddsText,
-                        onValueChange = { quickAddsText = it.filter { ch -> ch.isDigit() || ch == ',' }.take(28) },
+                        onValueChange = { quickAddsText = it.filter { ch -> ch.isDigit() || ch == ',' || ch == '.' }.take(120) },
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text("Quick add amounts") },
                         supportingText = {
-                            Text(if (kind == HabitKind.AMOUNT) "Values are in ml. Example: 100,150,200" else "Example: 1,2,3")
+                            Text("Use the same unit as the goal. Example: 100,250,300")
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                 }
-                Text("Icon", style = MaterialTheme.typography.labelLarge)
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("check", "water", "read").forEach { key ->
-                            FilterChip(selected = iconKey == key, onClick = { iconKey = key },
-                                label = { Text(key.replaceFirstChar { it.uppercase() }) })
+                Text("Symbol", style = MaterialTheme.typography.labelLarge)
+                OutlinedTextField(
+                    value = symbolSearch, onValueChange = { symbolSearch = it },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("Search 90+ symbols") }
+                )
+                val visibleSymbols = if (showAllSymbols) HabitSymbolLibrary.search(symbolSearch)
+                    else HabitSymbolLibrary.search(symbolSearch).take(12)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    visibleSymbols.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            row.forEach { symbol ->
+                                FilterChip(selected = iconKey == symbol.key, onClick = { iconKey = symbol.key },
+                                    label = { Text(symbol.label) })
+                            }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("move", "mind").forEach { key ->
-                            FilterChip(selected = iconKey == key, onClick = { iconKey = key },
-                                label = { Text(key.replaceFirstChar { it.uppercase() }) })
-                        }
-                    }
+                }
+                TextButton(onClick = { showAllSymbols = !showAllSymbols }) {
+                    Text(if (showAllSymbols) "Show fewer symbols" else "Browse all symbols")
                 }
                 Text("Colour", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -485,18 +519,58 @@ private fun HabitEditorDialog(
                         )
                     }
                 }
+                Text("Schedule", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { index, label ->
+                        FilterChip(selected = (index + 1) in scheduleDays,
+                            onClick = {
+                                val day = index + 1
+                                scheduleDays = if (day in scheduleDays) {
+                                    if (scheduleDays.size > 1) scheduleDays - day else scheduleDays
+                                } else scheduleDays + day
+                            }, label = { Text(label) })
+                    }
+                }
+                Text("Card style", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    WidgetLayout.entries.forEach { style ->
+                        FilterChip(selected = widgetLayout == style, onClick = { widgetLayout = style },
+                            label = { Text(style.name.lowercase().replaceFirstChar { it.uppercase() }) })
+                    }
+                }
+                Text("Progress style", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ProgressStyle.entries.forEach { style ->
+                        FilterChip(selected = progressStyle == style, onClick = { progressStyle = style },
+                            label = { Text(style.name.lowercase().replace('_', ' ')) })
+                    }
+                }
+                if (trackingMode == TrackingMode.MEASUREMENT) {
+                    Text("Measurement frequency", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        MeasurementFrequency.entries.forEach { frequency ->
+                            FilterChip(selected = measurementFrequency == frequency, onClick = { measurementFrequency = frequency },
+                                label = { Text(frequency.name.lowercase().replaceFirstChar { it.uppercase() }) })
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
                     val entered = targetText.toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0
-                    val baseUnit = if (kind == HabitKind.AMOUNT) "ml"
-                        else if (kind == HabitKind.COUNT) "times" else "time"
-                    val baseTarget = if (kind == HabitKind.AMOUNT)
-                        AmountUnits.toMillilitres(entered, unitChoice) else entered.roundToInt()
-                    val increments = quickAddsText.split(",").mapNotNull { it.trim().toIntOrNull() }
-                        .filter { it > 0 }.distinct().take(3)
+                    val canonicalVolume = kind == HabitKind.AMOUNT && (unitChoice == "ml" || unitChoice == "L")
+                    val baseUnit = if (canonicalVolume) "ml" else unitChoice.trim().ifBlank {
+                        if (kind == HabitKind.COUNT) "times" else "units"
+                    }
+                    val baseTarget = if (canonicalVolume) AmountUnits.toMillilitres(entered, unitChoice)
+                        else entered.roundToInt()
+                    val increments = quickAddsText.split(",").mapNotNull { token ->
+                        val value = token.trim().toDoubleOrNull()?.takeIf { it > 0.0 } ?: return@mapNotNull null
+                        if (unitChoice == "L" && kind == HabitKind.AMOUNT) AmountUnits.toMillilitres(value, "L")
+                        else value.roundToInt()
+                    }.filter { it > 0 }.distinct().take(8)
                     val palette = colors[colorIndex]
                     val defaults = when (kind) {
                         HabitKind.CHECK -> listOf(1)
@@ -512,7 +586,14 @@ private fun HabitEditorDialog(
                         quickAdds = increments.ifEmpty { defaults },
                         iconKey = iconKey,
                         accentColor = palette.first,
-                        tintColor = palette.second
+                        tintColor = palette.second,
+                        trackingMode = trackingMode,
+                        goalEnabled = goalEnabled,
+                        countsTowardDailyGoal = countsTowardDailyGoal,
+                        scheduleDays = scheduleDays.toList().sorted(),
+                        widgetLayout = widgetLayout,
+                        progressStyle = progressStyle,
+                        measurementFrequency = measurementFrequency
                     ) ?: HabitRecord(
                         title = title.trim(),
                         category = category.trim().ifBlank { "Personal" },
@@ -522,11 +603,18 @@ private fun HabitEditorDialog(
                         quickAdds = increments.ifEmpty { defaults },
                         iconKey = iconKey,
                         accentColor = palette.first,
-                        tintColor = palette.second
+                        tintColor = palette.second,
+                        trackingMode = trackingMode,
+                        goalEnabled = goalEnabled,
+                        countsTowardDailyGoal = countsTowardDailyGoal,
+                        scheduleDays = scheduleDays.toList().sorted(),
+                        widgetLayout = widgetLayout,
+                        progressStyle = progressStyle,
+                        measurementFrequency = measurementFrequency
                     )
                     onSave(saved)
                 },
-                enabled = title.isNotBlank() && (kind == HabitKind.CHECK || (targetText.toIntOrNull() ?: 0) > 0)
+                enabled = title.isNotBlank() && scheduleDays.isNotEmpty() && (!goalEnabled || kind == HabitKind.CHECK || (targetText.toDoubleOrNull() ?: 0.0) > 0.0)
             ) { Text(if (initialHabit == null) "Create habit" else "Save changes") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
