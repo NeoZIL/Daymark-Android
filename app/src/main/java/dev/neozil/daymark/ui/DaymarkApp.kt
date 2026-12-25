@@ -86,7 +86,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.time.DayOfWeek
 import java.time.YearMonth
 import kotlin.math.roundToInt
 
@@ -375,7 +374,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                                 val logged = runCatching { LocalDate.parse(entry.date) }.getOrNull() ?: return@firstOrNull false
                                 when (weightFrequency) {
                                     MeasurementFrequency.DAILY -> logged == date
-                                    MeasurementFrequency.WEEKLY -> logged.with(DayOfWeek.MONDAY) == date.with(DayOfWeek.MONDAY)
+                                    MeasurementFrequency.WEEKLY -> logged.minusDays((logged.dayOfWeek.value - 1).toLong()) == date.minusDays((date.dayOfWeek.value - 1).toLong())
                                     MeasurementFrequency.MONTHLY -> YearMonth.from(logged) == YearMonth.from(date)
                                 }
                             }
