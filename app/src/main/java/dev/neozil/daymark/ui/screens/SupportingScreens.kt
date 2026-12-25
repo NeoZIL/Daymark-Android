@@ -132,6 +132,9 @@ import dev.neozil.daymark.core.HabitKind
 import dev.neozil.daymark.core.HabitProgress
 import dev.neozil.daymark.core.HabitRecord
 import dev.neozil.daymark.core.MeasurementFrequency
+import dev.neozil.daymark.core.SleepKind
+import dev.neozil.daymark.core.SleepSession
+import dev.neozil.daymark.core.SleepTracking
 import dev.neozil.daymark.data.WellnessEntry
 import java.time.LocalDate
 import java.time.YearMonth
@@ -411,6 +414,7 @@ fun InsightsScreen(
     onWeightFrequencyChange: (MeasurementFrequency) -> Unit = {},
     onAddCalories: (Double, String) -> Unit = { _, _ -> },
     onAddWeight: (Double, String) -> Unit = { _, _ -> },
+    sleepSessions: List<SleepSession> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     var showCaloriesDialog by rememberSaveable { mutableStateOf(false) }
@@ -451,6 +455,18 @@ fun InsightsScreen(
         }
         if (values.isEmpty()) null else values.average().toInt()
     }
+
+    val nightSessionsInPeriod = sleepSessions.filter { session ->
+        session.kind == SleepKind.NIGHT_SLEEP && session.endAt != null &&
+            SleepTracking.sessionDate(session) in dates
+    }
+    val napSessionsInPeriod = sleepSessions.filter { session ->
+        session.kind == SleepKind.NAP && session.endAt != null &&
+            SleepTracking.sessionDate(session) in dates
+    }
+    val averageNightDuration = nightSessionsInPeriod.takeIf { it.isNotEmpty() }
+        ?.map { SleepTracking.durationMinutes(it) }?.average()?.toLong()
+    val totalNapDuration = napSessionsInPeriod.sumOf { SleepTracking.durationMinutes(it) }
 
     Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(18.dp))
@@ -508,6 +524,40 @@ fun InsightsScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Sleep & rest", style = MaterialTheme.typography.titleLarge)
+                Text("Completed sessions in the selected $periodDays-day period.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Average night", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(averageNightDuration?.let { durationLabelForInsights(it) } ?: "—",
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("${nightSessionsInPeriod.size} sessions",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Nap time", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(durationLabelForInsights(totalNapDuration),
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("${napSessionsInPeriod.size} sessions",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (nightSessionsInPeriod.isEmpty() && napSessionsInPeriod.isEmpty()) {
+                    Text("No sleep records saved for this period yet.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -743,6 +793,13 @@ fun InsightsScreen(
     }
 
 
+}
+
+private fun durationLabelForInsights(minutes: Long): String {
+    val safe = minutes.coerceAtLeast(0L)
+    val hours = safe / 60L
+    val remainder = safe % 60L
+    return if (hours == 0L) "${remainder}m" else "${hours}h ${remainder}m"
 }
 
 @Composable
