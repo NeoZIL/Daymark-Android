@@ -16,7 +16,7 @@ jobs:
   build:
     name: Test and build debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Check out source
         uses: actions/checkout@v6
@@ -27,8 +27,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # The legacy SDK package "tools" is no longer published. Install only
-      # platform-tools here; the required platform/build-tools are installed below.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -38,15 +36,14 @@ jobs:
         run: yes | sdkmanager --licenses >/dev/null || true
 
       - name: Install Android SDK packages
-        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+        run: sdkmanager --install "platforms;android-37" "build-tools;37.0.0"
 
-      # AGP 8.13 requires Gradle 8.13. The project currently uses the
-      # provisioned Gradle distribution directly; add the official wrapper
-      # after generating and validating its wrapper JAR in a local toolchain.
-      - name: Set up Gradle 8.13
+      # AGP 9.4.0 requires Gradle 9.6.0. AGP 9+ provides built-in Kotlin;
+      # the Compose compiler plugin is explicitly aligned to Kotlin 2.5.0.
+      - name: Set up Gradle 9.6.0
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.13'
+          gradle-version: '9.6.0'
 
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
