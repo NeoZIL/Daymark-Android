@@ -1,5 +1,6 @@
 package dev.neozil.daymark.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,6 +56,7 @@ fun TodayScreen(
     onAddProgress: (String, Int) -> Unit,
     onUndoProgress: (String) -> Unit,
     onCustomProgress: (HabitRecord) -> Unit,
+    onOpenHabit: (HabitRecord) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -150,7 +152,8 @@ fun TodayScreen(
                     total = total,
                     onAdd = { amount -> onAddProgress(habit.id, amount) },
                     onUndo = { onUndoProgress(habit.id) },
-                    onCustom = { onCustomProgress(habit) }
+                    onCustom = { onCustomProgress(habit) },
+                    onOpen = { onOpenHabit(habit) }
                 )
                 Spacer(Modifier.height(10.dp))
             }
@@ -165,7 +168,8 @@ private fun HabitProgressCard(
     total: Int,
     onAdd: (Int) -> Unit,
     onUndo: () -> Unit,
-    onCustom: () -> Unit
+    onCustom: () -> Unit,
+    onOpen: () -> Unit
 ) {
     val complete = HabitProgress.isComplete(total, habit.target)
     val ratio = HabitProgress.progressRatio(total, habit.target)
@@ -175,7 +179,10 @@ private fun HabitProgressCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.fillMaxWidth().padding(15.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Surface(color = Color(habit.tintColor), shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.size(44.dp)) {
                     androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
