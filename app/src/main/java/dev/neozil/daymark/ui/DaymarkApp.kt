@@ -75,7 +75,8 @@ data class HabitItem(
 
 @Composable
 fun DaymarkRoot() {
-    var darkTheme by rememberSaveable { mutableStateOf(isSystemInDarkTheme()) }
+    val systemDarkTheme = isSystemInDarkTheme()
+    var darkTheme by rememberSaveable { mutableStateOf(systemDarkTheme) }
     DaymarkTheme(darkTheme = darkTheme) {
         DaymarkApp(
             darkTheme = darkTheme,
