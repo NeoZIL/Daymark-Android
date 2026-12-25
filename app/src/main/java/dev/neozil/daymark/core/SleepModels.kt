@@ -56,4 +56,20 @@ object SleepTracking {
         val date = sessionDate(session, zoneId)
         return nightMinutesForWakeDate(session, date, zoneId, now)
     }
+
+    /** Completed sessions must contain at least one minute of recorded time. */
+    fun validCompletedInterval(startAt: Long, endAt: Long): Boolean =
+        endAt - startAt >= 60_000L
+
+    /** Half-open interval overlap; touching endpoints are allowed. */
+    fun intervalsOverlap(
+        firstStart: Long,
+        firstEnd: Long?,
+        secondStart: Long,
+        secondEnd: Long?
+    ): Boolean {
+        val firstLimit = firstEnd ?: Long.MAX_VALUE
+        val secondLimit = secondEnd ?: Long.MAX_VALUE
+        return firstStart < secondLimit && secondStart < firstLimit
+    }
 }
