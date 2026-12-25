@@ -153,6 +153,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var editingHabit by remember { mutableStateOf<HabitRecord?>(null) }
     var deleteCandidate by remember { mutableStateOf<HabitRecord?>(null) }
+    var sleepDeleteCandidate by remember { mutableStateOf<SleepSession?>(null) }
     var customHabit by remember { mutableStateOf<HabitRecord?>(null) }
 
     suspend fun refreshAll() {
@@ -203,8 +204,9 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     }
 
     val current = Destination.entries.firstOrNull { it.name == destinationName } ?: Destination.TODAY
-    BackHandler(enabled = current != Destination.TODAY || showCreateDialog || editingHabit != null || deleteCandidate != null || customHabit != null) {
+    BackHandler(enabled = current != Destination.TODAY || showCreateDialog || editingHabit != null || deleteCandidate != null || customHabit != null || sleepDeleteCandidate != null) {
         when {
+            sleepDeleteCandidate != null -> sleepDeleteCandidate = null
             deleteCandidate != null -> deleteCandidate = null
             customHabit != null -> customHabit = null
             editingHabit != null -> editingHabit = null
@@ -254,43 +256,58 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     val onEndSleep: () -> Unit = {
         refreshAfter { withContext(Dispatchers.IO) { sleepStore.finishActiveSession(System.currentTimeMillis()) } }
     }
-    val onEditSleepSession: (SleepSession, Long, Long) -> Unit = { session, startAt, endAt ->
-        refreshAfter { withContext(Dispatchers.IO) {
-            sleepStore.editSession(session.id, startAt, endAt, session.kind)
-        } }
-    }
+    val onEditSleepSession: (SleepSession, Long, Long, SleepKind, (Boolean) -> Unit) -> Unit =
+        { session, startAt, endAt, kind, onResult ->
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    sleepStore.editSession(session.id, startAt, endAt, kind)
+                }
+                if (saved) refreshAll()
+                onResult(saved)
+            }
+        }
     val onDeleteSleepSession: (SleepSession) -> Unit = { session ->
-        refreshAfter { withContext(Dispatchers.IO) { sleepStore.deleteSession(session.id) } }
+        sleepDeleteCandidate = session
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            Surface(
+            Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(32.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 3.dp
+                horizontalAlignment = Alignment.End
             ) {
-            NavigationBar(modifier = Modifier.animateContentSize(), containerColor = Color.Transparent) {
-                Destination.entries.filter { it.visible }.forEach { item ->
-                    NavigationBarItem(
-                        selected = current == item,
-                        onClick = { destinationName = item.name },
-                        icon = { Icon(item.icon, contentDescription = item.label, modifier = Modifier.animateContentSize()) },
-                        label = { Text(item.label) }
+                if (current == Destination.TODAY || current == Destination.HABITS) {
+                    ExtendedFloatingActionButton(
+                        onClick = { showCreateDialog = true },
+                        icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                        text = { Text("New habit") },
+                        modifier = Modifier.padding(bottom = 9.dp)
                     )
                 }
-            }
-            }
-        },
-        floatingActionButton = {
-            if (current == Destination.TODAY || current == Destination.HABITS) {
-                ExtendedFloatingActionButton(
-                    onClick = { showCreateDialog = true },
-                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    text = { Text("New habit") }
-                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(32.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    tonalElevation = 3.dp
+                ) {
+                    NavigationBar(
+                        modifier = Modifier.animateContentSize(),
+                        containerColor = Color.Transparent
+                    ) {
+                        Destination.entries.filter { it.visible }.forEach { item ->
+                            NavigationBarItem(
+                                selected = current == item,
+                                onClick = { destinationName = item.name },
+                                icon = {
+                                    Icon(item.icon, contentDescription = item.label,
+                                        modifier = Modifier.animateContentSize())
+                                },
+                                label = { Text(item.label) }
+                            )
+                        }
+                    }
+                }
             }
         }
     ) { innerPadding ->
@@ -497,6 +514,25 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 }) { Text("Delete permanently", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { deleteCandidate = null }) { Text("Cancel") } }
+        )
+    }
+
+    sleepDeleteCandidate?.let { session ->
+        AlertDialog(
+            onDismissRequest = { sleepDeleteCandidate = null },
+            title = { Text("Delete sleep entry?") },
+            text = {
+                Text("This permanently removes this recorded sleep session from your history. Other sleep records and your goals will remain unchanged.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    sleepDeleteCandidate = null
+                    refreshAfter { withContext(Dispatchers.IO) { sleepStore.deleteSession(session.id) } }
+                }) { Text("Delete entry", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { sleepDeleteCandidate = null }) { Text("Keep entry") }
+            }
         )
     }
 }
