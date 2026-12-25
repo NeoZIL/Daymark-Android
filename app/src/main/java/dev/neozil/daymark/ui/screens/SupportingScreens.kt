@@ -37,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -474,6 +475,8 @@ private fun MetricCard(title: String, value: String, subtitle: String, modifier:
 fun SettingsScreen(
     darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit,
+    sleepGoalHours: Int,
+    onSleepGoalChange: (Int) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -505,7 +508,20 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Daymark · 0.2.0", style = MaterialTheme.typography.labelMedium,
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Sleep goal", style = MaterialTheme.typography.titleMedium)
+                Text(if (sleepGoalHours == 0) "Disabled" else sleepGoalHours.toString() + " hours per night",
+                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                Slider(value = sleepGoalHours.toFloat(), onValueChange = { onSleepGoalChange(it.toInt()) },
+                    valueRange = 0f..12f, steps = 11)
+                Text("0 disables the goal. 8 hours is the default; this changes the target, not your bedtime.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("Daymark · 0.4.0", style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
