@@ -264,9 +264,11 @@ private fun HabitProgressCard(
 private fun formatAmount(value: Int, habit: HabitRecord): String = when (habit.kind) {
     HabitKind.CHECK -> if (value > 0) "Done" else "Not yet"
     HabitKind.COUNT -> value.toString()
-    HabitKind.AMOUNT -> if (habit.unit == "ml" && value >= 1000)
-        java.lang.String.format(java.util.Locale.US, "%.2f", value / 1000f).trimEnd('0').trimEnd('.') + " L"
-    else -> value.toString() + " " + habit.unit
+    HabitKind.AMOUNT -> {
+        if (habit.unit == "ml" && value >= 1000)
+            java.lang.String.format(java.util.Locale.US, "%.2f", value / 1000f).trimEnd('0').trimEnd('.') + " L"
+        else value.toString() + " " + habit.unit
+    }
 }
 
 private fun formatGoal(habit: HabitRecord): String = when {
