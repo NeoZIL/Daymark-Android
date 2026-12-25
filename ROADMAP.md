@@ -1,11 +1,13 @@
 # Daymark — Product Roadmap
 
 **Current milestone:** M1 — Application foundation  
-**Current version:** 0.1.0 foundation build
+**Current version:** 0.1.0 foundation prototype
 
 ## M0 — Project foundation
 - [x] Public GitHub repository created.
 - [x] Product scope and technical direction documented.
+- [x] Initial Android project and documentation committed.
+- [x] GitHub Actions test/build workflow added.
 - [ ] Add issue and pull-request templates.
 - [ ] Verify CI on the default branch.
 
@@ -15,6 +17,7 @@
 - [x] Today dashboard prototype.
 - [x] Navigation scaffolding.
 - [x] In-memory habit interactions.
+- [x] Shared progress calculations and unit tests.
 - [ ] Add Gradle Wrapper.
 - [ ] Add Room and DataStore.
 - [ ] Add UI tests and preview coverage.
