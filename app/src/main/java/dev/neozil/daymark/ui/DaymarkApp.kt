@@ -404,6 +404,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
             Destination.INSIGHTS -> InsightsScreen(
                 habits = habits, history = history, todayTotals = todayTotals,
                 calorieEntries = calorieEntries, weightEntries = weightEntries,
+                sleepSessions = sleepSessions,
                 calorieGoalKcal = calorieGoalKcal,
                 weightFrequency = weightFrequency,
                 onCalorieGoalChange = { value ->
