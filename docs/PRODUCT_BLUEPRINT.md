@@ -297,3 +297,35 @@ The following are feature and visual research references, not a requirement to c
 - [habiTro](https://github.com/Arifcy7/HabiTro) — no public SPDX licence metadata found during this review; feature-architecture research only, do not copy code/assets unless a clear licence is added.
 
 Any future code reuse requires a fresh review of the exact file's copyright, licence and dependency notices. No third-party source code or artwork is copied as part of this blueprint.
+
+
+## 0.4 development blueprint — flexible personal tracking
+
+**Status:** Development branch `feature/daymark-0.4-foundation`, based on the 0.3.0 visual foundation. This is a development scope description, not a claim that every planned interaction is complete.
+
+### Product behaviour
+- Keep Today uncluttered. Long-press a widget for quick editing; full configuration lives in expandable sections in the habit editor.
+- Tracking modes are check-in, counter, amount, timed session and measurement. Sleep, Reading, Walking, Workout, Studying and Meditation can share timed-session tracking.
+- Goals are optional. Weekday schedules and participation in daily-goal completion are user-controlled. Daily completion and long-term consistency/streaks remain distinct.
+- Widget layout (Expressive, Compact, Minimal) and progress style (dotted ring, bar, number, battery) are independent choices.
+- Amount units can be custom. Only recognised compatible units are converted; custom labels stay unchanged.
+- A searchable, categorised symbol catalogue offers roughly 90 curated choices.
+
+### Health modules
+- Sleep records actual start/end timestamps. Night-sleep progress counts overlap with the local 20:00–08:00 window and attributes completed overnight sessions to their wake date. The default duration goal is 8 hours and can be disabled; nap, bedtime and wake-time targets are independently optional.
+- Water supports configurable quick-add values. Steps and Workout have starter templates; custom timed activities share the session engine.
+- Calories are manually logged as kcal with an optional daily target. No food-recognition or nutrition-database service is implied.
+- Body weight supports kg/lb and daily, weekly or monthly recording cadence, with period summaries and no forced target weight.
+
+### History, Insights and interaction
+- History shows date-level completion percentages and per-habit records. The daily-goal denominator contains only scheduled, goal-enabled habits explicitly opted into daily completion.
+- Insights compares 7- and 30-day periods and shows schedule-aware streaks, active days, habit trends and optional health summaries. Missing data remains missing.
+- Appreciation messages/effects are selected on genuine completion transitions and shown briefly without blocking further interaction. Motion follows system animation preferences.
+- Material 3 Expressive transitions are used for destination changes, navigation selection, cards, progress and completion feedback. Avoid layout jumps and excessive simultaneous motion.
+- Back handling dismisses overlays first, then navigates through in-app destinations. Root follows normal Android back behaviour.
+
+### Data and validation
+- Preserve existing habit and log records through SQLite migrations.
+- Derive History and Insights from saved records rather than maintaining separate totals.
+- Reject duplicate active timed sessions and completed sessions shorter than one minute.
+- Validate migrations, goal math, night-window overlap, unit conversion, schedule-aware streaks, back navigation and build variants in CI. Physical-device visual/gesture testing remains a separate release gate.
