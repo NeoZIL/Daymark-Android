@@ -83,6 +83,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.DayOfWeek
+import java.time.YearMonth
 import kotlin.math.roundToInt
 
 private enum class Destination(val label: String, val icon: ImageVector, val visible: Boolean = true) {
@@ -363,7 +365,21 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                     refreshAfter { withContext(Dispatchers.IO) { wellnessStore.addCalories(LocalDate.now(), amount, note) } }
                 },
                 onAddWeight = { amount, unit ->
-                    refreshAfter { withContext(Dispatchers.IO) { wellnessStore.addWeight(LocalDate.now(), amount, unit) } }
+                    val date = LocalDate.now()
+                    refreshAfter {
+                        withContext(Dispatchers.IO) {
+                            val existing = weightEntries.firstOrNull { entry ->
+                                val logged = runCatching { LocalDate.parse(entry.date) }.getOrNull() ?: return@firstOrNull false
+                                when (weightFrequency) {
+                                    MeasurementFrequency.DAILY -> logged == date
+                                    MeasurementFrequency.WEEKLY -> logged.with(DayOfWeek.MONDAY) == date.with(DayOfWeek.MONDAY)
+                                    MeasurementFrequency.MONTHLY -> YearMonth.from(logged) == YearMonth.from(date)
+                                }
+                            }
+                            if (existing != null) wellnessStore.updateEntry(existing.id, date.toString(), amount, unit)
+                            else wellnessStore.addWeight(date, amount, unit)
+                        }
+                    }
                 },
                 modifier = screenModifier
             )
