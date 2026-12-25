@@ -260,20 +260,24 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     val onEditSleepSession: (SleepSession, Long, Long, SleepKind, (Boolean) -> Unit) -> Unit =
         { session, startAt, endAt, kind, onResult ->
             scope.launch {
-                val saved = withContext(Dispatchers.IO) {
-                    sleepStore.editSession(session.id, startAt, endAt, kind)
-                }
-                if (saved) refreshAll()
+                val saved = runCatching {
+                    withContext(Dispatchers.IO) {
+                        sleepStore.editSession(session.id, startAt, endAt, kind)
+                    }
+                }.getOrDefault(false)
+                if (saved) runCatching { refreshAll() }
                 onResult(saved)
             }
         }
     val onAddSleepSession: (Long, Long, SleepKind, (Boolean) -> Unit) -> Unit =
         { startAt, endAt, kind, onResult ->
             scope.launch {
-                val saved = withContext(Dispatchers.IO) {
-                    sleepStore.addCompletedSession(startAt, endAt, kind)
-                }
-                if (saved != null) refreshAll()
+                val saved = runCatching {
+                    withContext(Dispatchers.IO) {
+                        sleepStore.addCompletedSession(startAt, endAt, kind)
+                    }
+                }.getOrNull()
+                if (saved != null) runCatching { refreshAll() }
                 onResult(saved != null)
             }
         }
