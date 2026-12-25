@@ -261,18 +261,18 @@ private fun HabitProgressCard(
     }
 }
 
-private fun formatAmount(value: Int, habit: HabitRecord): String = when {
-    habit.kind == HabitKind.CHECK -> if (value > 0) "Done" else "Not yet"
-    habit.kind == HabitKind.AMOUNT && habit.unit == "ml" && value >= 1000 ->
-        "${(value / 1000f).let { "%.1f".format(it).trimEnd('0').trimEnd('.') }} L"
-    habit.kind == HabitKind.AMOUNT -> "$value ${habit.unit}"
-    else -> "$value ${habit.unit.ifBlank { "times" }}"
+private fun formatAmount(value: Int, habit: HabitRecord): String = when (habit.kind) {
+    HabitKind.CHECK -> if (value > 0) "Done" else "Not yet"
+    HabitKind.COUNT -> value.toString()
+    HabitKind.AMOUNT -> if (habit.unit == "ml" && value >= 1000)
+        java.lang.String.format(java.util.Locale.US, "%.2f", value / 1000f).trimEnd('0').trimEnd('.') + " L"
+    else -> value.toString() + " " + habit.unit
 }
 
 private fun formatGoal(habit: HabitRecord): String = when {
     habit.kind == HabitKind.CHECK -> "1 time"
     habit.kind == HabitKind.AMOUNT && habit.unit == "ml" && habit.target >= 1000 ->
-        "${(habit.target / 1000f).let { "%.1f".format(it).trimEnd('0').trimEnd('.') }} L"
+        java.lang.String.format(java.util.Locale.US, "%.2f", habit.target / 1000f).trimEnd('0').trimEnd('.') + " L"
     else -> "${habit.target} ${habit.unit}"
 }
 
