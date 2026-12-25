@@ -101,11 +101,29 @@ fun TodayScreen(
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(22.dp))
+        Text("Today's Progress", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(5.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(completed.toString() + " of " + habits.size + " goals reached",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            Text((progress * 100).toInt().toString() + "%",
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary)
+        }
+        Spacer(Modifier.height(8.dp))
+        LinearProgressIndicator(
+            progress = { progress.coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(10.dp),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+        )
+        Spacer(Modifier.height(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Your daily goals", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Small steps, visible progress", style = MaterialTheme.typography.bodySmall,
+                Text("Your widgets", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Tap a goal for details · use + for quick progress", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = CircleShape) {
@@ -121,16 +139,22 @@ fun TodayScreen(
                 Column(Modifier.padding(20.dp)) {
                     Text("Start with one small habit", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
-                    Text("Create a check-in, count goal or amount goal. Your daily completion ring will update as you go.",
+                    Text("Add Steps, Water or Workout as a daily widget. Sleep & rest has its own timer and history below.",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-        } else habits.forEach { habit ->
-            val total = todayTotals[habit.id] ?: 0
-            HabitProgressCard(habit, total,
-                { onAddProgress(habit.id, it) }, { onUndoProgress(habit.id) },
-                { onCustomProgress(habit) }, { onOpenHabit(habit) })
-            Spacer(Modifier.height(11.dp))
+        } else habits.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                pair.forEach { habit ->
+                    val total = todayTotals[habit.id] ?: 0
+                    HabitProgressCard(habit, total,
+                        { onAddProgress(habit.id, it) }, { onUndoProgress(habit.id) },
+                        { onCustomProgress(habit) }, { onOpenHabit(habit) },
+                        modifier = Modifier.weight(1f))
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
         }
         Spacer(Modifier.height(12.dp))
         SleepTrackerCard(sleepSessions, currentTimeMillis, onStartSleep, onEndSleep)
@@ -175,14 +199,15 @@ private fun GoalRing(
 @Composable
 private fun HabitProgressCard(
     habit: HabitRecord, total: Int, onAdd: (Int) -> Unit,
-    onUndo: () -> Unit, onCustom: () -> Unit, onOpen: () -> Unit
+    onUndo: () -> Unit, onCustom: () -> Unit, onOpen: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val complete = HabitProgress.isComplete(total, habit.target)
     val ratio = HabitProgress.progressRatio(total, habit.target)
     Card(shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier.fillMaxWidth().animateContentSize()) {
-        Column(Modifier.fillMaxWidth().padding(15.dp)) {
+        modifier = modifier.fillMaxWidth().animateContentSize()) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
                 Surface(color = Color(habit.tintColor), shape = MaterialTheme.shapes.large, modifier = Modifier.size(46.dp)) {
                     Box(contentAlignment = Alignment.Center) {
@@ -218,17 +243,19 @@ private fun HabitProgressCard(
                     Text(if (complete) "Completed today" else "Check in")
                 }
                 HabitKind.COUNT, HabitKind.AMOUNT -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        habit.quickAdds.take(3).forEach { increment ->
-                            AssistChip(onClick = { onAdd(increment) },
-                                label = { Text("+" + formatIncrement(increment, habit)) })
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        OutlinedButton(onClick = onCustom,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val quickAdd = habit.quickAdds.firstOrNull() ?: 1
+                        FilledTonalButton(
+                            onClick = { onAdd(quickAdd) },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                        ) {
                             Icon(Icons.Outlined.Add, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(3.dp)); Text("Custom amount")
+                            Spacer(Modifier.width(3.dp))
+                            Text(formatIncrement(quickAdd, habit), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        IconButton(onClick = onCustom, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Outlined.Tune, "Custom amount")
                         }
                     }
                 }
