@@ -73,31 +73,49 @@ fun TodayScreen(
                 MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer),
             modifier = Modifier.fillMaxWidth().animateContentSize()
         ) {
-            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                GoalRing(progress, 116.dp, (progress * 100).toInt().toString() + "%",
-                    if (reached) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
-                    if (reached) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer)
-                Column(Modifier.weight(1f)) {
-                    Text(if (reached) "Daily goal reached!" else "Today's progress",
-                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                        color = if (reached) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer)
-                    Spacer(Modifier.height(5.dp))
-                    Text(if (habits.isEmpty()) "Add your first daily goal to begin."
-                        else completed.toString() + " of " + habits.size + " daily goals reached",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (reached) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer)
-                    Spacer(Modifier.height(11.dp))
-                    Surface(
-                        color = (if (reached) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary).copy(alpha = 0.13f),
-                        shape = CircleShape
-                    ) {
-                        Text(if (reached) "You're all caught up ✨" else (habits.size - completed).toString() + " left to go",
-                            Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (reached) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                GoalRing(
+                    progress = progress,
+                    size = 148.dp,
+                    value = (progress * 100).toInt().toString() + "%",
+                    color = if (reached) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                    track = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
+                    valueColor = if (reached) MaterialTheme.colorScheme.onTertiaryContainer
+                        else MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Spacer(Modifier.height(9.dp))
+                Text(
+                    if (reached) "Daily goal reached!" else "Daily goal progress",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (reached) MaterialTheme.colorScheme.onTertiaryContainer
+                        else MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (habits.isEmpty()) "Add your first goal to get started."
+                    else completed.toString() + " of " + habits.size + " goals completed today",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (reached) MaterialTheme.colorScheme.onTertiaryContainer
+                        else MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Spacer(Modifier.height(11.dp))
+                Surface(
+                    color = (if (reached) MaterialTheme.colorScheme.tertiary
+                        else MaterialTheme.colorScheme.primary).copy(alpha = 0.13f),
+                    shape = CircleShape
+                ) {
+                    Text(
+                        if (reached) "You're all caught up ✨"
+                        else (habits.size - completed).coerceAtLeast(0).toString() + " left to go",
+                        Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (reached) MaterialTheme.colorScheme.onTertiaryContainer
+                            else MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 }
             }
         }
