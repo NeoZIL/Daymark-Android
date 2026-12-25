@@ -224,6 +224,14 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     val onEndSleep: () -> Unit = {
         refreshAfter { withContext(Dispatchers.IO) { sleepStore.finishActiveSession(System.currentTimeMillis()) } }
     }
+    val onEditSleepSession: (SleepSession, Long, Long) -> Unit = { session, startAt, endAt ->
+        refreshAfter { withContext(Dispatchers.IO) {
+            sleepStore.editSession(session.id, startAt, endAt, session.kind)
+        } }
+    }
+    val onDeleteSleepSession: (SleepSession) -> Unit = { session ->
+        refreshAfter { withContext(Dispatchers.IO) { sleepStore.deleteSession(session.id) } }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -270,6 +278,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 onStopActivitySession = onStopActivitySession,
                 onStartSleep = onStartSleep,
                 onEndSleep = onEndSleep,
+                onEditSleepSession = onEditSleepSession,
+                onDeleteSleepSession = onDeleteSleepSession,
                 onAddProgress = onAddProgress,
                 onUndoProgress = onUndoProgress,
                 onCustomProgress = { customHabit = it },
