@@ -455,6 +455,9 @@ private fun SleepTrackerCard(
     val lastNightMinutes = nightSessions.sumOf {
         SleepTracking.nightMinutesForWakeDate(it, today, zone, nowMillis)
     }
+    val lastNightRecordedMinutes = nightSessions.sumOf {
+        SleepTracking.durationMinutes(it, nowMillis)
+    }
     val todayNaps = sessions.filter { it.kind == SleepKind.NAP && it.endAt != null }
         .filter { SleepTracking.sessionDate(it, zone) == today }
     val napMinutes = todayNaps.sumOf { SleepTracking.durationMinutes(it, nowMillis) }
@@ -482,7 +485,7 @@ private fun SleepTrackerCard(
                 Column(Modifier.weight(1f)) {
                     Text("Sleep & rest", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer)
-                    Text("Night sleep is counted from 8 PM to 8 AM; daytime rest is tracked as naps.",
+                    Text("Recorded session duration is shown; the nightly goal counts the 8 PM–8 AM window. Daytime rest is tracked as naps.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f))
                 }
@@ -493,7 +496,7 @@ private fun SleepTrackerCard(
             }
             Spacer(Modifier.height(15.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                SleepTimeTile("Slept last night", durationLabel(lastNightMinutes), nightRange, Modifier.weight(1f))
+                SleepTimeTile("Slept last night", durationLabel(lastNightRecordedMinutes), nightRange, Modifier.weight(1f))
                 SleepTimeTile("Woke up today",
                     wakeSession?.endAt?.let { Instant.ofEpochMilli(it).atZone(zone).format(timeFormat) } ?: "—",
                     if (wakeSession == null) "No wake time saved" else today.format(DateTimeFormatter.ofPattern("d MMM")),
