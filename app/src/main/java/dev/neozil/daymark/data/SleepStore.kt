@@ -106,6 +106,34 @@ class SleepStore(context: Context) : SQLiteOpenHelper(context, "daymark_sleep.db
         }
     }
 
+    /** Add a missed, completed session after validating its duration and all overlaps. */
+    fun addCompletedSession(startAt: Long, endAt: Long, kind: SleepKind): Long? {
+        if (!SleepTracking.validCompletedInterval(startAt, endAt)) return null
+        val db = writableDatabase
+        db.beginTransaction()
+        return try {
+            val overlaps = db.query(
+                "sleep_sessions",
+                arrayOf("id"),
+                "start_at < ? AND (end_at IS NULL OR end_at > ?)",
+                arrayOf(endAt.toString(), startAt.toString()),
+                null, null, null, "1"
+            ).use { it.moveToFirst() }
+            if (overlaps) return null
+
+            val values = ContentValues().apply {
+                put("start_at", startAt)
+                put("end_at", endAt)
+                put("kind", kind.name)
+            }
+            val id = db.insert("sleep_sessions", null, values)
+            if (id > 0L) db.setTransactionSuccessful()
+            id.takeIf { it > 0L }
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     /** Delete completed history only; an active timer must be stopped explicitly. */
     fun deleteSession(sessionId: Long): Boolean =
         writableDatabase.delete(
