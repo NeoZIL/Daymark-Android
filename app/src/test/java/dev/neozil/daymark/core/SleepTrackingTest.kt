@@ -28,6 +28,13 @@ class SleepTrackingTest {
         assertEquals(495L, SleepTracking.durationMinutes(session, wake))
     }
 
+    @Test fun nightGoalCountsOnlyTimeInsideTheEightToEightWindow() {
+        val start = date.atTime(19, 0).atZone(zone).toInstant().toEpochMilli()
+        val end = date.plusDays(1).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val session = SleepSession(3, start, end, SleepKind.NIGHT_SLEEP)
+        assertEquals(720L, SleepTracking.nightMinutesForWakeDate(session, date.plusDays(1), zone))
+    }
+
     @Test fun daytimeNapBelongsToTheDayItStarted() {
         val start = at(14, 15)
         val end = at(15, 5)
