@@ -239,18 +239,20 @@ private fun HabitProgressCard(
                     }
                 }
                 HabitKind.COUNT, HabitKind.AMOUNT -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         habit.quickAdds.take(3).forEach { increment ->
                             AssistChip(
                                 onClick = { onAdd(increment) },
                                 label = { Text("+${formatIncrement(increment, habit)}") }
                             )
                         }
-                        Spacer(Modifier.weight(1f))
-                        OutlinedButton(onClick = onCustom, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp)) {
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        OutlinedButton(onClick = onCustom,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp)) {
                             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text("Custom")
+                            Text("Custom amount")
                         }
                     }
                 }
