@@ -77,7 +77,7 @@ fun HabitsScreen(habits: List<HabitRecord>, modifier: Modifier = Modifier) {
                             Surface(color = Color(habit.tintColor), shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier.size(44.dp)) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(iconFor(habit.iconKey), contentDescription = null,
+                                    Icon(habitIcon(habit.iconKey), contentDescription = null,
                                         tint = Color(habit.accentColor), modifier = Modifier.size(22.dp))
                                 }
                             }
