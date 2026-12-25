@@ -451,6 +451,7 @@ private fun SleepTrackerCard(
     val yesterdayNightSessions = sessions.filter { it.kind == SleepKind.NIGHT_SLEEP && it.endAt != null && SleepTracking.sessionDate(it, zone) == yesterday }
     val yesterdaySleepMinutes = yesterdayNightSessions.sumOf { SleepTracking.durationMinutes(it, nowMillis) }
     val yesterdayWakeSession = yesterdayNightSessions.maxByOrNull { it.endAt ?: 0L }
+    val yesterdayStartSession = yesterdayNightSessions.minByOrNull { it.startAt }
     val firstNightSession = nightSessions.minByOrNull { it.startAt }
     val lastNightMinutes = nightSessions.sumOf {
         SleepTracking.nightMinutesForWakeDate(it, today, zone, nowMillis)
@@ -512,10 +513,10 @@ private fun SleepTrackerCard(
                     Modifier.weight(1f)
                 )
                 SleepTimeTile(
-                    "Yesterday's wake-up",
-                    yesterdayWakeSession?.endAt?.let { Instant.ofEpochMilli(it).atZone(zone).format(timeFormat) } ?: "—",
-                    yesterdayWakeSession?.endAt?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate().format(DateTimeFormatter.ofPattern("d MMM")) }
-                        ?: "No wake time saved",
+                    "Sleep started",
+                    yesterdayStartSession?.let { Instant.ofEpochMilli(it.startAt).atZone(zone).format(timeFormat) } ?: "—",
+                    yesterdayStartSession?.let { Instant.ofEpochMilli(it.startAt).atZone(zone).toLocalDate().format(DateTimeFormatter.ofPattern("d MMM")) }
+                        ?: "No bedtime saved",
                     Modifier.weight(1f)
                 )
             }
