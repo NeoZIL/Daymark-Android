@@ -9,7 +9,7 @@ import dev.neozil.daymark.core.SleepSession
 import dev.neozil.daymark.core.SleepTracking
 
 /** Offline-first timestamp store. Sleep sessions are separate from habit check-ins. */
-class SleepStore(context: Context) : SQLiteOpenHelper(context, "daymark_sleep.db", null, 1) {
+class SleepStore(context: Context) : SQLiteOpenHelper(context, "daymark_sleep.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE sleep_sessions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -21,7 +21,12 @@ class SleepStore(context: Context) : SQLiteOpenHelper(context, "daymark_sleep.db
         db.execSQL("CREATE UNIQUE INDEX index_sleep_active ON sleep_sessions(end_at) WHERE end_at IS NULL")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            // Remove legacy accidental zero/negative-duration rows shown as 0m in history.
+            db.delete("sleep_sessions", "end_at IS NOT NULL AND end_at <= start_at", null)
+        }
+    }
 
     fun getSessions(limit: Int = 200): List<SleepSession> {
         val result = mutableListOf<SleepSession>()
@@ -61,9 +66,24 @@ class SleepStore(context: Context) : SQLiteOpenHelper(context, "daymark_sleep.db
             "end_at IS NULL", null, null, null, "start_at DESC", "1").use {
             if (it.moveToFirst()) it.getLong(0) else null
         } ?: return false
-        if (endAt < startAt) return false
+        if (endAt - startAt < 60_000L) return false
         return writableDatabase.update("sleep_sessions",
             ContentValues().apply { put("end_at", endAt) },
             "end_at IS NULL", null) > 0
     }
+
+    /** Correct a saved sleep/rest session. Completed sessions must last at least one minute. */
+    fun editSession(sessionId: Long, startAt: Long, endAt: Long?, kind: SleepKind): Boolean {
+        if (endAt != null && endAt - startAt < 60_000L) return false
+        val values = ContentValues().apply {
+            put("start_at", startAt)
+            if (endAt == null) putNull("end_at") else put("end_at", endAt)
+            put("kind", kind.name)
+        }
+        return writableDatabase.update("sleep_sessions", values, "id = ?", arrayOf(sessionId.toString())) == 1
+    }
+
+    fun deleteSession(sessionId: Long): Boolean =
+        writableDatabase.delete("sleep_sessions", "id = ?", arrayOf(sessionId.toString())) == 1
+
 }
