@@ -26,7 +26,14 @@ data class HabitRecord(
     val tintColor: Long = 0xFFE6E6FF,
     val createdOn: String = LocalDate.now().toString(),
     val archived: Boolean = false,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val trackingMode: TrackingMode = TrackingMode.fromLegacy(kind),
+    val goalEnabled: Boolean = true,
+    val countsTowardDailyGoal: Boolean = true,
+    val scheduleDays: List<Int> = (1..7).toList(),
+    val widgetLayout: WidgetLayout = WidgetLayout.EXPRESSIVE,
+    val progressStyle: ProgressStyle = ProgressStyle.DOTTED_RING,
+    val measurementFrequency: MeasurementFrequency = MeasurementFrequency.DAILY
 )
 
 data class HabitLog(
