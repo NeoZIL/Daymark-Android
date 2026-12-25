@@ -436,20 +436,22 @@ private fun SleepTrackerCard(
     val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
     val today = now.toLocalDate()
     val active = sessions.firstOrNull { it.endAt == null }
-    val wakeSession = sessions.asSequence()
-        .filter { it.kind == SleepKind.NIGHT_SLEEP && it.endAt != null }
+    val nightSessions = sessions.filter { it.kind == SleepKind.NIGHT_SLEEP && it.endAt != null }
         .filter { SleepTracking.sessionDate(it, zone) == today }
-        .maxByOrNull { it.endAt ?: 0L }
-    val lastNightMinutes = wakeSession?.let { SleepTracking.nightMinutesForWakeDate(it, today, zone, nowMillis) } ?: 0L
+    val wakeSession = nightSessions.maxByOrNull { it.endAt ?: 0L }
+    val firstNightSession = nightSessions.minByOrNull { it.startAt }
+    val lastNightMinutes = nightSessions.sumOf {
+        SleepTracking.nightMinutesForWakeDate(it, today, zone, nowMillis)
+    }
     val todayNaps = sessions.filter { it.kind == SleepKind.NAP && it.endAt != null }
         .filter { SleepTracking.sessionDate(it, zone) == today }
     val napMinutes = todayNaps.sumOf { SleepTracking.durationMinutes(it, nowMillis) }
     val lastNap = todayNaps.maxByOrNull { it.endAt ?: it.startAt }
     val timeFormat = DateTimeFormatter.ofPattern("h:mm a")
-    val nightRange = wakeSession?.let {
-        Instant.ofEpochMilli(it.startAt).atZone(zone).format(timeFormat) + " – " +
-            Instant.ofEpochMilli(it.endAt!!).atZone(zone).format(timeFormat)
-    } ?: "No completed night session yet"
+    val nightRange = if (firstNightSession != null && wakeSession != null) {
+        Instant.ofEpochMilli(firstNightSession.startAt).atZone(zone).format(timeFormat) + " – " +
+            Instant.ofEpochMilli(wakeSession.endAt!!).atZone(zone).format(timeFormat)
+    } else "No completed night session yet"
     val goalMinutes = goalHours.coerceAtLeast(0) * 60L
     val ratio = if (goalMinutes == 0L) 0f else (lastNightMinutes.toFloat() / goalMinutes).coerceIn(0f, 1f)
 
