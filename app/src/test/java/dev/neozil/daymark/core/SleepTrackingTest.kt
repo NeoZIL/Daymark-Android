@@ -44,6 +44,7 @@ class SleepTrackingTest {
     @Test fun sleepEditorRejectsInvalidDatesAndTimes() {
         assertEquals(null, SleepTracking.parseEditorDateTime("25-12-2026 23:15", zone))
         assertEquals(null, SleepTracking.parseEditorDateTime("2026-13-25 23:15", zone))
+        assertEquals(null, SleepTracking.parseEditorDateTime("2026-02-30 23:15", zone))
         assertEquals(null, SleepTracking.parseEditorDateTime("2026-12-25 24:00", zone))
     }
 
