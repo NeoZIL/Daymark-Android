@@ -159,6 +159,42 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
         return db.delete("habit_logs", "id = ?", arrayOf(id.toString())) > 0
     }
 
+    /**
+     * Replace one day's accumulated amount without touching any other date.
+     * A corrected day is represented by one aggregate entry for that habit/day.
+     */
+    fun setDailyTotal(habitId: String, date: String, amount: Int): Boolean {
+        require(amount >= 0) { "A daily total cannot be negative." }
+        val db = writableDatabase
+        db.beginTransaction()
+        return try {
+            val exists = db.query(
+                "habits", arrayOf("id"), "id = ?", arrayOf(habitId),
+                null, null, null
+            ).use { it.moveToFirst() }
+            if (!exists) return false
+
+            db.delete(
+                "habit_logs",
+                "habit_id = ? AND log_date = ?",
+                arrayOf(habitId, date)
+            )
+            if (amount > 0) {
+                val values = ContentValues().apply {
+                    put("habit_id", habitId)
+                    put("log_date", date)
+                    put("amount", amount)
+                    put("logged_at", System.currentTimeMillis())
+                }
+                db.insertOrThrow("habit_logs", null, values)
+            }
+            db.setTransactionSuccessful()
+            true
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun getTotalsForDate(date: String): Map<String, Int> {
         val totals = linkedMapOf<String, Int>()
         readableDatabase.rawQuery(
