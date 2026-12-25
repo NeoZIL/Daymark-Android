@@ -30,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -368,10 +367,11 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
             onDismiss = { showSleepSessionEditor = false },
             onSave = { session ->
                 scope.launch {
-                    val savedId = withContext(Dispatchers.IO) { sleepStore.saveCompletedSession(session) }
+                    val savedId = runCatching { withContext(Dispatchers.IO) { sleepStore.saveCompletedSession(session) } }.getOrNull()
                     if (savedId != null) {
                         showSleepSessionEditor = false
                         editingSleepSession = null
+                        sleepConflictMessage = false
                         refreshAll()
                     } else {
                         sleepConflictMessage = true
