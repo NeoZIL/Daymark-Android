@@ -34,4 +34,26 @@ object SleepTracking {
         val end = session.endAt ?: now
         return (end - session.startAt).coerceAtLeast(0L) / 60_000L
     }
+
+    /** Minutes from a session that fall inside the 20:00-to-08:00 night window ending on wakeDate. */
+    fun nightMinutesForWakeDate(
+        session: SleepSession,
+        wakeDate: LocalDate,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        now: Long = System.currentTimeMillis()
+    ): Long {
+        val windowStart = wakeDate.minusDays(1).atTime(20, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val windowEnd = wakeDate.atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val sessionStart = session.startAt
+        val sessionEnd = session.endAt ?: now
+        val overlapStart = maxOf(sessionStart, windowStart)
+        val overlapEnd = minOf(sessionEnd, windowEnd)
+        return if (overlapEnd <= overlapStart) 0L else (overlapEnd - overlapStart) / 60_000L
+    }
+
+    /** Night sleep is attached to the wake-up date, and only the night-window overlap counts toward its goal. */
+    fun nightMinutes(session: SleepSession, zoneId: ZoneId = ZoneId.systemDefault(), now: Long = System.currentTimeMillis()): Long {
+        val date = sessionDate(session, zoneId)
+        return nightMinutesForWakeDate(session, date, zoneId, now)
+    }
 }
