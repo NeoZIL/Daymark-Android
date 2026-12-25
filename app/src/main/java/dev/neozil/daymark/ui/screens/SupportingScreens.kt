@@ -17,6 +17,71 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.Fastfood
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Whatshot
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Bed
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.outlined.DirectionsRun
+import androidx.compose.material.icons.outlined.DirectionsBike
+import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.Pool
+import androidx.compose.material.icons.outlined.Sports
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.Laptop
+import androidx.compose.material.icons.outlined.Work
+import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.Paid
+import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Shower
+import androidx.compose.material.icons.outlined.LocalFlorist
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Landscape
+import androidx.compose.material.icons.outlined.Park
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Waves
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.Checkroom
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Train
+import androidx.compose.material.icons.outlined.Flight
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Spa
+import androidx.compose.material.icons.outlined.Mood
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Air
+import androidx.compose.material.icons.outlined.VolunteerActivism
+import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -611,10 +676,72 @@ private fun LegendDot(color: Color, label: String) {
 }
 
 fun habitIcon(key: String): ImageVector = when (key) {
-    "water" -> Icons.Outlined.WaterDrop
-    "read" -> Icons.Outlined.MenuBook
-    "move" -> Icons.Outlined.DirectionsWalk
-    "mind" -> Icons.Outlined.SelfImprovement
+    "heart", "pulse" -> Icons.Outlined.FavoriteBorder
+    "brain" -> Icons.Outlined.Psychology
+    "eye" -> Icons.Outlined.Visibility
+    "droplet", "water" -> Icons.Outlined.WaterDrop
+    "apple", "salad", "milk" -> Icons.Outlined.Fastfood
+    "coffee" -> Icons.Outlined.LocalCafe
+    "utensils" -> Icons.Outlined.Restaurant
+    "flame", "fire" -> Icons.Outlined.Whatshot
+    "moon", "bed" -> Icons.Outlined.Bedtime
+    "sun" -> Icons.Outlined.WbSunny
+    "footprints", "walk", "move" -> Icons.Outlined.DirectionsWalk
+    "run" -> Icons.Outlined.DirectionsRun
+    "bike" -> Icons.Outlined.DirectionsBike
+    "dumbbell" -> Icons.Outlined.FitnessCenter
+    "yoga", "meditation", "mind" -> Icons.Outlined.SelfImprovement
+    "swim", "waves" -> Icons.Outlined.Pool
+    "sports" -> Icons.Outlined.Sports
+    "book", "read", "book-open" -> Icons.Outlined.MenuBook
+    "graduation" -> Icons.Outlined.School
+    "pencil", "journal" -> Icons.Outlined.Edit
+    "language" -> Icons.Outlined.Translate
+    "lightbulb" -> Icons.Outlined.Lightbulb
+    "calculator" -> Icons.Outlined.Calculate
+    "laptop" -> Icons.Outlined.Laptop
+    "briefcase" -> Icons.Outlined.Work
+    "clock" -> Icons.Outlined.AccessTime
+    "calendar" -> Icons.Outlined.CalendarToday
+    "list" -> Icons.Outlined.Checklist
+    "mail" -> Icons.Outlined.MailOutline
+    "code" -> Icons.Outlined.Code
+    "wallet" -> Icons.Outlined.AccountBalanceWallet
+    "bank" -> Icons.Outlined.AccountBalance
+    "coins" -> Icons.Outlined.Paid
+    "chart" -> Icons.Outlined.ShowChart
+    "receipt" -> Icons.Outlined.ReceiptLong
+    "home" -> Icons.Outlined.Home
+    "shower" -> Icons.Outlined.Shower
+    "plant", "flower" -> Icons.Outlined.LocalFlorist
+    "music" -> Icons.Outlined.MusicNote
+    "headphones" -> Icons.Outlined.Headphones
+    "camera" -> Icons.Outlined.CameraAlt
+    "game" -> Icons.Outlined.SportsEsports
+    "mountain" -> Icons.Outlined.Landscape
+    "tree" -> Icons.Outlined.Park
+    "compass" -> Icons.Outlined.Explore
+    "cloud" -> Icons.Outlined.Cloud
+    "paw" -> Icons.Outlined.Pets
+    "brush" -> Icons.Outlined.Brush
+    "shirt" -> Icons.Outlined.Checkroom
+    "car" -> Icons.Outlined.DirectionsCar
+    "train" -> Icons.Outlined.Train
+    "plane" -> Icons.Outlined.Flight
+    "map" -> Icons.Outlined.Map
+    "leaf" -> Icons.Outlined.Spa
+    "smile" -> Icons.Outlined.Mood
+    "breathing" -> Icons.Outlined.Air
+    "hands", "volunteer" -> Icons.Outlined.VolunteerActivism
+    "phone" -> Icons.Outlined.Smartphone
+    "bell" -> Icons.Outlined.Notifications
+    "gift" -> Icons.Outlined.CardGiftcard
+    "trophy" -> Icons.Outlined.EmojiEvents
+    "shield" -> Icons.Outlined.Shield
+    "lock" -> Icons.Outlined.Lock
+    "message" -> Icons.Outlined.Forum
+    "people" -> Icons.Outlined.People
+    "chat" -> Icons.Outlined.ChatBubbleOutline
     else -> Icons.Outlined.CheckCircle
 }
 
