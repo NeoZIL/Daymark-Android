@@ -481,7 +481,7 @@ private fun LegendDot(color: Color, label: String) {
     }
 }
 
-private fun habitIcon(key: String): ImageVector = when (key) {
+fun habitIcon(key: String): ImageVector = when (key) {
     "water" -> Icons.Outlined.WaterDrop
     "read" -> Icons.Outlined.MenuBook
     "move" -> Icons.Outlined.DirectionsWalk
