@@ -127,6 +127,7 @@ import dev.neozil.daymark.core.DailyGoalProgress
 import dev.neozil.daymark.core.HabitKind
 import dev.neozil.daymark.core.HabitProgress
 import dev.neozil.daymark.core.HabitRecord
+import dev.neozil.daymark.core.MeasurementFrequency
 import dev.neozil.daymark.data.WellnessEntry
 import java.time.LocalDate
 import java.time.YearMonth
@@ -395,12 +396,18 @@ fun InsightsScreen(
     todayTotals: Map<String, Int>,
     calorieEntries: List<WellnessEntry> = emptyList(),
     weightEntries: List<WellnessEntry> = emptyList(),
+    calorieGoalKcal: Int = 0,
+    weightFrequency: MeasurementFrequency = MeasurementFrequency.DAILY,
+    onCalorieGoalChange: (Int) -> Unit = {},
+    onWeightFrequencyChange: (MeasurementFrequency) -> Unit = {},
     onAddCalories: (Double, String) -> Unit = { _, _ -> },
     onAddWeight: (Double, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var showCaloriesDialog by rememberSaveable { mutableStateOf(false) }
     var showWeightDialog by rememberSaveable { mutableStateOf(false) }
+    var showCalorieGoalDialog by rememberSaveable { mutableStateOf(false) }
+    var calorieGoalText by rememberSaveable { mutableStateOf(calorieGoalKcal.toString()) }
     var wellnessValue by rememberSaveable { mutableStateOf("") }
     var wellnessNote by rememberSaveable { mutableStateOf("") }
     var weightUnit by rememberSaveable { mutableStateOf("kg") }
@@ -501,6 +508,12 @@ fun InsightsScreen(
                 Text("Health tracking", style = MaterialTheme.typography.titleLarge)
                 val todayCalories = calorieEntries.filter { it.date == today.toString() }.sumOf { it.value }
                 val latestWeight = weightEntries.firstOrNull()
+                val weightLast7 = weightEntries.filter { entry ->
+                    runCatching { LocalDate.parse(entry.date).isAfter(today.minusDays(7)) || LocalDate.parse(entry.date) == today }.getOrDefault(false)
+                }
+                val weightLast30 = weightEntries.filter { entry ->
+                    runCatching { LocalDate.parse(entry.date).isAfter(today.minusDays(30)) || LocalDate.parse(entry.date) == today }.getOrDefault(false)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text("Calories today", style = MaterialTheme.typography.labelMedium,
@@ -515,8 +528,34 @@ fun InsightsScreen(
                             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
                 }
-                Text("Past 30 days: " + calorieEntries.size + " calorie entries · " +
-                    weightEntries.count { runCatching { LocalDate.parse(it.date) }.getOrNull()?.isAfter(today.minusDays(30)) == true } +
+                if (calorieGoalKcal > 0) {
+                    Text(todayCalories.toInt().toString() + " / " + calorieGoalKcal + " kcal",
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LinearProgressIndicator(
+                        progress = { (todayCalories / calorieGoalKcal).toFloat().coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(7.dp)
+                    )
+                } else {
+                    Text("Calorie target is optional and currently disabled.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { calorieGoalText = calorieGoalKcal.toString(); showCalorieGoalDialog = true }) {
+                        Text(if (calorieGoalKcal == 0) "Set calorie target" else "Edit calorie target")
+                    }
+                    TextButton(onClick = { onCalorieGoalChange(0) }, enabled = calorieGoalKcal > 0) {
+                        Text("Disable")
+                    }
+                }
+                Text("Weight recording frequency", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    MeasurementFrequency.entries.forEach { frequency ->
+                        FilterChip(selected = weightFrequency == frequency,
+                            onClick = { onWeightFrequencyChange(frequency) },
+                            label = { Text(frequency.name.lowercase().replaceFirstChar { it.uppercase() }) })
+                    }
+                }
+                Text("Last 7 days: " + weightLast7.size + " weigh-ins · last 30 days: " + weightLast30.size +
                     " weigh-ins", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -603,9 +642,17 @@ fun SettingsScreen(
     onDarkThemeChange: (Boolean) -> Unit,
     sleepGoalHours: Int,
     onSleepGoalChange: (Int) -> Unit,
+    napGoalMinutes: Int,
+    onNapGoalChange: (Int) -> Unit,
+    bedtimeGoal: String,
+    onBedtimeGoalChange: (String) -> Unit,
+    wakeTimeGoal: String,
+    onWakeTimeGoalChange: (String) -> Unit,
+    calorieGoalKcal: Int,
+    onCalorieGoalChange: (Int) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
-) {
+)
     Column(modifier = modifier.fillMaxSize().padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back") }
@@ -643,6 +690,28 @@ fun SettingsScreen(
                 Slider(value = sleepGoalHours.toFloat(), onValueChange = { onSleepGoalChange(it.toInt()) },
                     valueRange = 0f..12f, steps = 11)
                 Text("0 disables the goal. 8 hours is the default; this changes the target, not your bedtime.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                Text("Nap goal", style = MaterialTheme.typography.titleMedium)
+                Text(if (napGoalMinutes == 0) "Disabled" else "$napGoalMinutes minutes per day",
+                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                Slider(value = napGoalMinutes.toFloat(), onValueChange = { onNapGoalChange((it / 5f).toInt() * 5) },
+                    valueRange = 0f..240f, steps = 47)
+                Text("Optional daily daytime-rest target.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                Text("Bedtime and wake-up targets", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(value = bedtimeGoal, onValueChange = onBedtimeGoalChange,
+                    modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Bedtime · HH:mm (optional)") })
+                OutlinedTextField(value = wakeTimeGoal, onValueChange = onWakeTimeGoalChange,
+                    modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Wake-up · HH:mm (optional)") })
+                Text("These are personal targets only. Sleep tracking always records actual start and wake times.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                Text("Calorie target", style = MaterialTheme.typography.titleMedium)
+                Text(if (calorieGoalKcal == 0) "Disabled" else "$calorieGoalKcal kcal per day",
+                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                Text("Optional intake target. You can also change it from Insights.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -801,6 +870,26 @@ private fun progressLabel(value: Int, habit: HabitRecord): String = when {
                 }, enabled = (wellnessValue.toDoubleOrNull() ?: 0.0) > 0.0) { Text("Save measurement") }
             },
             dismissButton = { TextButton(onClick = { showWeightDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showCalorieGoalDialog) {
+        AlertDialog(
+            onDismissRequest = { showCalorieGoalDialog = false },
+            title = { Text("Set daily calorie target") },
+            text = {
+                OutlinedTextField(value = calorieGoalText,
+                    onValueChange = { calorieGoalText = it.filter(Char::isDigit).take(5) },
+                    label = { Text("Calories per day (kcal)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    calorieGoalText.toIntOrNull()?.let(onCalorieGoalChange)
+                    showCalorieGoalDialog = false
+                }, enabled = (calorieGoalText.toIntOrNull() ?: 0) > 0) { Text("Save target") }
+            },
+            dismissButton = { TextButton(onClick = { showCalorieGoalDialog = false }) { Text("Cancel") } }
         )
     }
 
