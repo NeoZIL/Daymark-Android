@@ -662,7 +662,7 @@ fun SettingsScreen(
     onCalorieGoalChange: (Int) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
-)
+) {
     var calorieTargetText by rememberSaveable { mutableStateOf(calorieGoalKcal.toString()) }
     Column(modifier = modifier.fillMaxSize().padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
