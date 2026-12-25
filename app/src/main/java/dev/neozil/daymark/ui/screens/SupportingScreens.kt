@@ -1,6 +1,7 @@
 package dev.neozil.daymark.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +67,7 @@ fun HabitsScreen(
     onArchive: (HabitRecord) -> Unit,
     onRestore: (HabitRecord) -> Unit,
     onDelete: (HabitRecord) -> Unit,
+    onOpenHabit: (HabitRecord) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showArchived by rememberSaveable { mutableStateOf(false) }
@@ -102,7 +104,8 @@ fun HabitsScreen(
                         onEdit = { onEdit(habit) },
                         onArchive = { onArchive(habit) },
                         onRestore = { onRestore(habit) },
-                        onDelete = { onDelete(habit) }
+                        onDelete = { onDelete(habit) },
+                        onOpen = { onOpenHabit(habit) }
                     )
                 }
             }
@@ -117,7 +120,8 @@ private fun HabitLibraryRow(
     onEdit: () -> Unit,
     onArchive: () -> Unit,
     onRestore: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onOpen: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     Card(
@@ -137,7 +141,7 @@ private fun HabitLibraryRow(
                 }
             }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).clickable(onClick = onOpen)) {
                 Text(habit.title, style = MaterialTheme.typography.titleMedium)
                 Text(habit.category + "  ·  " + habitGoal(habit),
                     style = MaterialTheme.typography.bodySmall,
