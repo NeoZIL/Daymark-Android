@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -62,6 +64,7 @@ fun TodayScreen(
     onUndoProgress: (String) -> Unit,
     onCustomProgress: (HabitRecord) -> Unit,
     onOpenHabit: (HabitRecord) -> Unit,
+    onEditHabit: (HabitRecord) -> Unit = {},
     onOpenSettings: () -> Unit,
     onStartSleep: () -> Unit,
     onEndSleep: () -> Unit,
@@ -222,7 +225,7 @@ fun TodayScreen(
                     val total = todayTotals[habit.id] ?: 0
                     HabitProgressCard(habit, total, activeSessions[habit.id],
                         { onAddProgress(habit.id, it) }, { onUndoProgress(habit.id) },
-                        { onCustomProgress(habit) }, { onOpenHabit(habit) },
+                        { onCustomProgress(habit) }, { onOpenHabit(habit) }, { onEditHabit(habit) },
                         { onStartActivitySession(habit.id, habit.title) },
                         { onStopActivitySession(habit.id) },
                         modifier = Modifier.weight(1f))
@@ -269,6 +272,7 @@ private fun GoalRing(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HabitProgressCard(
     habit: HabitRecord,
@@ -278,6 +282,7 @@ private fun HabitProgressCard(
     onUndo: () -> Unit,
     onCustom: () -> Unit,
     onOpen: () -> Unit,
+    onEdit: () -> Unit,
     onStartSession: () -> Unit,
     onStopSession: () -> Unit,
     modifier: Modifier = Modifier
@@ -295,7 +300,7 @@ private fun HabitProgressCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(cardPadding)) {
-            Row(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = onEdit), verticalAlignment = Alignment.CenterVertically) {
                 Surface(color = Color(habit.tintColor), shape = MaterialTheme.shapes.large, modifier = Modifier.size(46.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(iconFor(habit.iconKey), null, tint = Color(habit.accentColor), modifier = Modifier.size(24.dp))
