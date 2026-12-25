@@ -89,22 +89,25 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     val todayKey = today.toString()
     var destinationName by rememberSaveable { mutableStateOf(Destination.TODAY.name) }
     var habits by remember { mutableStateOf<List<HabitRecord>>(emptyList()) }
+    var archivedHabits by remember { mutableStateOf<List<HabitRecord>>(emptyList()) }
     var todayTotals by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var history by remember { mutableStateOf<List<HabitDaySummary>>(emptyList()) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
+    var editingHabit by remember { mutableStateOf<HabitRecord?>(null) }
+    var deleteCandidate by remember { mutableStateOf<HabitRecord?>(null) }
     var customHabit by remember { mutableStateOf<HabitRecord?>(null) }
 
     suspend fun refreshAll() {
-        val loaded = withContext(Dispatchers.IO) {
-            Triple(
-                store.getHabits(),
-                store.getTotalsForDate(todayKey),
-                store.getHistory(today.minusYears(10).toString(), today.toString())
-            )
+        val activeAndArchived = withContext(Dispatchers.IO) {
+            val all = store.getHabits(includeArchived = true)
+            all.filterNot { it.archived } to all.filter { it.archived }
         }
-        habits = loaded.first
-        todayTotals = loaded.second
-        history = loaded.third
+        habits = activeAndArchived.first
+        archivedHabits = activeAndArchived.second
+        todayTotals = withContext(Dispatchers.IO) { store.getTotalsForDate(todayKey) }
+        history = withContext(Dispatchers.IO) {
+            store.getHistory(today.minusYears(10).toString(), today.toString())
+        }
     }
 
     LaunchedEffect(store, todayKey) { refreshAll() }
@@ -159,7 +162,19 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 onOpenSettings = { destinationName = Destination.SETTINGS.name },
                 modifier = screenModifier
             )
-            Destination.HABITS -> HabitsScreen(habits = habits, modifier = screenModifier)
+            Destination.HABITS -> HabitsScreen(
+                habits = habits,
+                archivedHabits = archivedHabits,
+                onEdit = { editingHabit = it },
+                onArchive = { habit ->
+                    refreshAfter { withContext(Dispatchers.IO) { store.setArchived(habit.id, true) } }
+                },
+                onRestore = { habit ->
+                    refreshAfter { withContext(Dispatchers.IO) { store.setArchived(habit.id, false) } }
+                },
+                onDelete = { deleteCandidate = it },
+                modifier = screenModifier
+            )
             Destination.CALENDAR -> CalendarScreen(habits = habits, history = history, modifier = screenModifier)
             Destination.INSIGHTS -> InsightsScreen(habits = habits, history = history, todayTotals = todayTotals, modifier = screenModifier)
             Destination.SETTINGS -> SettingsScreen(
@@ -172,9 +187,10 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     }
 
     if (showCreateDialog) {
-        CreateHabitDialog(
+        HabitEditorDialog(
+            initialHabit = null,
             onDismiss = { showCreateDialog = false },
-            onCreate = { habit ->
+            onSave = { habit ->
                 showCreateDialog = false
                 refreshAfter { withContext(Dispatchers.IO) { store.insertHabit(habit) } }
             }
@@ -191,38 +207,95 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
             }
         )
     }
+
+    editingHabit?.let { habit ->
+        HabitEditorDialog(
+            initialHabit = habit,
+            onDismiss = { editingHabit = null },
+            onSave = { updated ->
+                editingHabit = null
+                refreshAfter { withContext(Dispatchers.IO) { store.updateHabit(updated) } }
+            }
+        )
+    }
+
+    deleteCandidate?.let { habit ->
+        AlertDialog(
+            onDismissRequest = { deleteCandidate = null },
+            title = { Text("Delete " + habit.title + "?") },
+            text = {
+                Text("This permanently deletes the habit and all of its saved progress history. Archive it instead if you may want to return to it.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteCandidate = null
+                    refreshAfter { withContext(Dispatchers.IO) { store.deleteHabit(habit.id) } }
+                }) { Text("Delete permanently", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleteCandidate = null }) { Text("Cancel") } }
+        )
+    }
 }
 
 @Composable
-private fun CreateHabitDialog(onDismiss: () -> Unit, onCreate: (HabitRecord) -> Unit) {
-    var title by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf("Personal") }
-    var kind by rememberSaveable { mutableStateOf(HabitKind.COUNT) }
-    var targetText by rememberSaveable { mutableStateOf("8") }
-    var unitChoice by rememberSaveable { mutableStateOf("times") }
-    var quickAddsText by rememberSaveable { mutableStateOf("1,2,3") }
-    var iconKey by rememberSaveable { mutableStateOf("check") }
-    var colorIndex by rememberSaveable { mutableStateOf(0) }
+private fun HabitEditorDialog(
+    initialHabit: HabitRecord?,
+    onDismiss: () -> Unit,
+    onSave: (HabitRecord) -> Unit
+) {
     val colors = listOf(
         Pair(0xFF386B55L, 0xFFDCEFE3L),
         Pair(0xFF347A9AL, 0xFFDCEFF7L),
         Pair(0xFF8B6946L, 0xFFF1E5D2L),
         Pair(0xFF785B91L, 0xFFECE2F5L)
     )
+    var title by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.title ?: "") }
+    var category by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.category ?: "Personal") }
+    var kind by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.kind ?: HabitKind.COUNT) }
+    var targetText by rememberSaveable(initialHabit?.id) {
+        mutableStateOf(
+            if (initialHabit?.kind == HabitKind.AMOUNT && initialHabit.target >= 1000 && initialHabit.target % 1000 == 0)
+                (initialHabit.target / 1000).toString()
+            else (initialHabit?.target ?: 8).toString()
+        )
+    }
+    var unitChoice by rememberSaveable(initialHabit?.id) {
+        mutableStateOf(
+            if (initialHabit?.kind == HabitKind.AMOUNT && initialHabit.unit == "ml" &&
+                initialHabit.target >= 1000 && initialHabit.target % 1000 == 0) "L"
+            else if (initialHabit?.kind == HabitKind.AMOUNT) "ml"
+            else initialHabit?.unit ?: "times"
+        )
+    }
+    var quickAddsText by rememberSaveable(initialHabit?.id) {
+        mutableStateOf(initialHabit?.quickAdds?.joinToString(",") ?: "1,2,3")
+    }
+    var iconKey by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.iconKey ?: "check") }
+    var colorIndex by rememberSaveable(initialHabit?.id) {
+        mutableStateOf(colors.indexOfFirst { it.first == initialHabit?.accentColor && it.second == initialHabit?.tintColor }.coerceAtLeast(0))
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create a habit", style = MaterialTheme.typography.headlineSmall) },
+        title = {
+            Text(if (initialHabit == null) "Create a habit" else "Edit habit",
+                style = MaterialTheme.typography.headlineSmall)
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                OutlinedTextField(value = title, onValueChange = { title = it },
+                OutlinedTextField(
+                    value = title, onValueChange = { title = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Habit name") }, placeholder = { Text("e.g. Drink water") })
-                OutlinedTextField(value = category, onValueChange = { category = it },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Category") })
+                    label = { Text("Habit name") }, placeholder = { Text("e.g. Drink water") }
+                )
+                OutlinedTextField(
+                    value = category, onValueChange = { category = it },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("Category") }
+                )
                 Text("How do you track it?", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilterChip(selected = kind == HabitKind.CHECK, onClick = {
@@ -240,7 +313,8 @@ private fun CreateHabitDialog(onDismiss: () -> Unit, onCreate: (HabitRecord) -> 
                         OutlinedTextField(
                             value = targetText,
                             onValueChange = { targetText = it.filter(Char::isDigit).take(7) },
-                            modifier = Modifier.weight(1f), singleLine = true, label = { Text("Daily goal") },
+                            modifier = Modifier.weight(1f), singleLine = true,
+                            label = { Text("Daily goal") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
                         if (kind == HabitKind.AMOUNT) {
@@ -255,7 +329,9 @@ private fun CreateHabitDialog(onDismiss: () -> Unit, onCreate: (HabitRecord) -> 
                         onValueChange = { quickAddsText = it.filter { ch -> ch.isDigit() || ch == ',' }.take(28) },
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text("Quick add amounts") },
-                        supportingText = { Text(if (kind == HabitKind.AMOUNT) "Stored in ml. Example: 100,150,200" else "Example: 1,2,3") },
+                        supportingText = {
+                            Text(if (kind == HabitKind.AMOUNT) "Values are in ml. Example: 100,150,200" else "Example: 1,2,3")
+                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                 }
@@ -277,7 +353,9 @@ private fun CreateHabitDialog(onDismiss: () -> Unit, onCreate: (HabitRecord) -> 
                 Text("Colour", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     colors.forEachIndexed { index, pair ->
-                        FilterChip(selected = colorIndex == index, onClick = { colorIndex = index },
+                        FilterChip(
+                            selected = colorIndex == index,
+                            onClick = { colorIndex = index },
                             label = { Text(" ") },
                             leadingIcon = {
                                 Surface(color = Color(pair.second), shape = CircleShape, modifier = Modifier.size(17.dp)) {
@@ -286,7 +364,8 @@ private fun CreateHabitDialog(onDismiss: () -> Unit, onCreate: (HabitRecord) -> 
                                             style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
-                            })
+                            }
+                        )
                     }
                 }
             }
@@ -295,29 +374,42 @@ private fun CreateHabitDialog(onDismiss: () -> Unit, onCreate: (HabitRecord) -> 
             TextButton(
                 onClick = {
                     val entered = targetText.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                    val baseUnit = if (kind == HabitKind.AMOUNT) "ml" else if (kind == HabitKind.COUNT) "times" else "time"
+                    val baseUnit = if (kind == HabitKind.AMOUNT) "ml"
+                        else if (kind == HabitKind.COUNT) "times" else "time"
                     val baseTarget = if (kind == HabitKind.AMOUNT && unitChoice == "L") entered * 1000 else entered
-                    val increments = quickAddsText.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it > 0 }.take(3)
+                    val increments = quickAddsText.split(",").mapNotNull { it.trim().toIntOrNull() }
+                        .filter { it > 0 }.distinct().take(3)
                     val palette = colors[colorIndex]
                     val defaults = when (kind) {
                         HabitKind.CHECK -> listOf(1)
                         HabitKind.COUNT -> listOf(1, 2, 3)
                         HabitKind.AMOUNT -> listOf(100, 150, 200)
                     }
-                    onCreate(HabitRecord(
+                    val saved = initialHabit?.copy(
                         title = title.trim(),
                         category = category.trim().ifBlank { "Personal" },
                         kind = kind,
-                        target = baseTarget,
+                        target = if (kind == HabitKind.CHECK) 1 else baseTarget,
                         unit = baseUnit,
                         quickAdds = increments.ifEmpty { defaults },
                         iconKey = iconKey,
                         accentColor = palette.first,
                         tintColor = palette.second
-                    ))
+                    ) ?: HabitRecord(
+                        title = title.trim(),
+                        category = category.trim().ifBlank { "Personal" },
+                        kind = kind,
+                        target = if (kind == HabitKind.CHECK) 1 else baseTarget,
+                        unit = baseUnit,
+                        quickAdds = increments.ifEmpty { defaults },
+                        iconKey = iconKey,
+                        accentColor = palette.first,
+                        tintColor = palette.second
+                    )
+                    onSave(saved)
                 },
                 enabled = title.isNotBlank() && (kind == HabitKind.CHECK || (targetText.toIntOrNull() ?: 0) > 0)
-            ) { Text("Create habit") }
+            ) { Text(if (initialHabit == null) "Create habit" else "Save changes") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         shape = RoundedCornerShape(28.dp)
