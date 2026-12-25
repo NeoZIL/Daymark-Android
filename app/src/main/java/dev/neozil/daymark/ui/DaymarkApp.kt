@@ -55,6 +55,7 @@ import dev.neozil.daymark.core.HabitRecord
 import dev.neozil.daymark.data.HabitStore
 import dev.neozil.daymark.ui.screens.CalendarScreen
 import dev.neozil.daymark.ui.screens.HabitsScreen
+import dev.neozil.daymark.ui.screens.HabitDetailScreen
 import dev.neozil.daymark.ui.screens.InsightsScreen
 import dev.neozil.daymark.ui.screens.SettingsScreen
 import dev.neozil.daymark.ui.screens.TodayScreen
@@ -70,7 +71,8 @@ private enum class Destination(val label: String, val icon: ImageVector, val vis
     HABITS("Habits", Icons.Outlined.CheckCircle),
     CALENDAR("Calendar", Icons.Outlined.CalendarMonth),
     INSIGHTS("Insights", Icons.Outlined.BarChart),
-    SETTINGS("Settings", Icons.Outlined.Settings, visible = false)
+    SETTINGS("Settings", Icons.Outlined.Settings, visible = false),
+    HABIT_DETAIL("Habit details", Icons.Outlined.CheckCircle, visible = false)
 }
 
 @Composable
@@ -90,6 +92,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     val today = LocalDate.now()
     val todayKey = today.toString()
     var destinationName by rememberSaveable { mutableStateOf(Destination.TODAY.name) }
+    var previousDestinationName by rememberSaveable { mutableStateOf(Destination.TODAY.name) }
+    var selectedHabitId by rememberSaveable { mutableStateOf<String?>(null) }
     var habits by remember { mutableStateOf<List<HabitRecord>>(emptyList()) }
     var archivedHabits by remember { mutableStateOf<List<HabitRecord>>(emptyList()) }
     var todayTotals by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
@@ -122,6 +126,11 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     }
 
     val current = Destination.entries.firstOrNull { it.name == destinationName } ?: Destination.TODAY
+    val openHabit: (HabitRecord) -> Unit = { habit ->
+        previousDestinationName = current.name
+        selectedHabitId = habit.id
+        destinationName = Destination.HABIT_DETAIL.name
+    }
     val onAddProgress: (String, Int) -> Unit = { id, amount ->
         refreshAfter { withContext(Dispatchers.IO) { store.addLog(id, todayKey, amount) } }
     }
@@ -161,6 +170,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 onAddProgress = onAddProgress,
                 onUndoProgress = onUndoProgress,
                 onCustomProgress = { customHabit = it },
+                onOpenHabit = openHabit,
                 onOpenSettings = { destinationName = Destination.SETTINGS.name },
                 modifier = screenModifier
             )
@@ -175,8 +185,39 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                     refreshAfter { withContext(Dispatchers.IO) { store.setArchived(habit.id, false) } }
                 },
                 onDelete = { deleteCandidate = it },
+                onOpenHabit = openHabit,
                 modifier = screenModifier
             )
+            Destination.HABIT_DETAIL -> {
+                val selectedHabit = (habits + archivedHabits).firstOrNull { it.id == selectedHabitId }
+                if (selectedHabit == null) {
+                    Column(modifier = screenModifier.padding(20.dp)) {
+                        Text("This habit is no longer available.")
+                        TextButton(onClick = { destinationName = previousDestinationName }) { Text("Go back") }
+                    }
+                } else {
+                    HabitDetailScreen(
+                        habit = selectedHabit,
+                        history = history,
+                        todayTotals = todayTotals,
+                        onBack = { destinationName = previousDestinationName },
+                        onEdit = { editingHabit = it },
+                        onArchive = { habit ->
+                            refreshAfter {
+                                withContext(Dispatchers.IO) { store.setArchived(habit.id, habit.archived) }
+                                destinationName = previousDestinationName
+                            }
+                        },
+                        onDelete = { deleteCandidate = it },
+                        onSetEntry = { habitId, date, amount ->
+                            refreshAfter {
+                                withContext(Dispatchers.IO) { store.setDailyTotal(habitId, date, amount) }
+                            }
+                        },
+                        modifier = screenModifier
+                    )
+                }
+            }
             Destination.CALENDAR -> CalendarScreen(habits = habits, history = history, modifier = screenModifier)
             Destination.INSIGHTS -> InsightsScreen(habits = habits, history = history, todayTotals = todayTotals, modifier = screenModifier)
             Destination.SETTINGS -> SettingsScreen(
@@ -231,7 +272,15 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
             confirmButton = {
                 TextButton(onClick = {
                     deleteCandidate = null
-                    refreshAfter { withContext(Dispatchers.IO) { store.deleteHabit(habit.id) } }
+                    val leavingDetail = selectedHabitId == habit.id
+                    scope.launch {
+                        withContext(Dispatchers.IO) { store.deleteHabit(habit.id) }
+                        refreshAll()
+                        if (leavingDetail) {
+                            selectedHabitId = null
+                            destinationName = previousDestinationName
+                        }
+                    }
                 }) { Text("Delete permanently", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { deleteCandidate = null }) { Text("Cancel") } }
