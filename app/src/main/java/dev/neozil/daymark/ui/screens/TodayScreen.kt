@@ -59,6 +59,7 @@ fun TodayScreen(
     sleepSessions: List<SleepSession>,
     currentTimeMillis: Long,
     sleepGoalHours: Int = 8,
+    napGoalMinutes: Int = 0,
     activeSessions: Map<String, ActivitySession> = emptyMap(),
     appreciation: Appreciation? = null,
     onStartActivitySession: (String, String) -> Unit = { _, _ -> },
@@ -199,7 +200,7 @@ fun TodayScreen(
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
         Spacer(Modifier.height(14.dp))
-        SleepTrackerCard(sleepSessions, currentTimeMillis, sleepGoalHours, onStartSleep, onEndSleep, onEditSleepSession, onDeleteSleepSession)
+        SleepTrackerCard(sleepSessions, currentTimeMillis, sleepGoalHours, napGoalMinutes, onStartSleep, onEndSleep, onEditSleepSession, onDeleteSleepSession)
         Spacer(Modifier.height(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -423,7 +424,7 @@ private fun HabitProgressIndicator(style: ProgressStyle, progress: Float, comple
 
 @Composable
 private fun SleepTrackerCard(
-    sessions: List<SleepSession>, nowMillis: Long, goalHours: Int,
+    sessions: List<SleepSession>, nowMillis: Long, goalHours: Int, napGoalMinutes: Int,
     onStart: () -> Unit, onWake: () -> Unit,
     onEditSession: (SleepSession, Long, Long) -> Unit,
     onDeleteSession: (SleepSession) -> Unit
@@ -536,6 +537,20 @@ private fun SleepTrackerCard(
             Text("Last nap: " + (lastNap?.let { durationLabel(SleepTracking.durationMinutes(it, nowMillis)) } ?: "None yet"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f))
+            if (napGoalMinutes > 0) {
+                Spacer(Modifier.height(5.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Nap goal " + durationLabel(napMinutes) + " / " + durationLabel(napGoalMinutes.toLong()),
+                        modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Text((napMinutes.toFloat() / napGoalMinutes).coerceIn(0f, 1f).let { (it * 100).toInt().toString() + "%" },
+                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+                LinearProgressIndicator(progress = { (napMinutes.toFloat() / napGoalMinutes).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(5.dp),
+                    color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
             val recent = sessions.filter { it.endAt != null && SleepTracking.durationMinutes(it, nowMillis) >= 1 }
                 .sortedByDescending { it.startAt }.take(4)
             if (recent.isNotEmpty()) {
