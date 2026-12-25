@@ -4,7 +4,8 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -40,9 +41,15 @@ fun TodayScreen(
     onUndoProgress: (String) -> Unit,
     onCustomProgress: (HabitRecord) -> Unit,
     onOpenHabit: (HabitRecord) -> Unit,
+    onEditHabit: (HabitRecord) -> Unit,
     onOpenSettings: () -> Unit,
     onStartSleep: () -> Unit,
     onEndSleep: () -> Unit,
+    sleepPreferences: SleepPreferences,
+    onEditSleepPreferences: () -> Unit,
+    onAddSleepSession: () -> Unit,
+    onEditSleepSession: (SleepSession) -> Unit,
+    onDeleteSleepSession: (SleepSession) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val completed = HabitProgress.completedCount(todayTotals, habits)
@@ -138,12 +145,22 @@ fun TodayScreen(
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
         Spacer(Modifier.height(14.dp))
-        SleepTrackerCard(sleepSessions, currentTimeMillis, onStartSleep, onEndSleep)
+        SleepTrackerCard(
+            sessions = sleepSessions,
+            nowMillis = currentTimeMillis,
+            preferences = sleepPreferences,
+            onStart = onStartSleep,
+            onWake = onEndSleep,
+            onEditPreferences = onEditSleepPreferences,
+            onAddSession = onAddSleepSession,
+            onEditSession = onEditSleepSession,
+            onDeleteSession = onDeleteSleepSession
+        )
         Spacer(Modifier.height(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Your widgets", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Tap a goal for details · use + for quick progress", style = MaterialTheme.typography.bodySmall,
+                Text("Tap for details · hold to edit · use + to log progress", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = CircleShape) {
@@ -169,7 +186,7 @@ fun TodayScreen(
                     val total = todayTotals[habit.id] ?: 0
                     HabitProgressCard(habit, total,
                         { onAddProgress(habit.id, it) }, { onUndoProgress(habit.id) },
-                        { onCustomProgress(habit) }, { onOpenHabit(habit) },
+                        { onCustomProgress(habit) }, { onOpenHabit(habit) }, { onEditHabit(habit) },
                         modifier = Modifier.weight(1f))
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -215,9 +232,10 @@ private fun GoalRing(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun HabitProgressCard(
     habit: HabitRecord, total: Int, onAdd: (Int) -> Unit,
-    onUndo: () -> Unit, onCustom: () -> Unit, onOpen: () -> Unit,
+    onUndo: () -> Unit, onCustom: () -> Unit, onOpen: () -> Unit, onEdit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val complete = HabitProgress.isComplete(total, habit.target)
@@ -226,7 +244,13 @@ private fun HabitProgressCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = modifier.fillMaxWidth().animateContentSize()) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            Row(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().combinedClickable(
+                    onClick = onOpen,
+                    onLongClick = onEdit
+                ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Surface(color = Color(habit.tintColor), shape = MaterialTheme.shapes.large, modifier = Modifier.size(46.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(iconFor(habit.iconKey), null, tint = Color(habit.accentColor), modifier = Modifier.size(24.dp))
@@ -284,113 +308,249 @@ private fun HabitProgressCard(
 
 @Composable
 private fun SleepTrackerCard(
-    sessions: List<SleepSession>, nowMillis: Long, onStart: () -> Unit, onWake: () -> Unit
+    sessions: List<SleepSession>,
+    nowMillis: Long,
+    preferences: SleepPreferences,
+    onStart: () -> Unit,
+    onWake: () -> Unit,
+    onEditPreferences: () -> Unit,
+    onAddSession: () -> Unit,
+    onEditSession: (SleepSession) -> Unit,
+    onDeleteSession: (SleepSession) -> Unit
 ) {
     val zone = ZoneId.systemDefault()
     val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
     val today = now.toLocalDate()
+    val yesterday = today.minusDays(1)
     val active = sessions.firstOrNull { it.endAt == null }
-    val wakeSession = sessions.filter { it.kind == SleepKind.NIGHT_SLEEP && it.endAt != null }
-        .filter { Instant.ofEpochMilli(it.endAt!!).atZone(zone).toLocalDate() == today }
+    val completedNights = sessions.filter { it.kind == SleepKind.NIGHT_SLEEP && it.endAt != null }
+    val lastNight = completedNights
+        .filter { SleepTracking.sessionDate(it, zone) == today }
         .maxByOrNull { it.endAt ?: 0L }
+    val sleptYesterday = completedNights
+        .filter { SleepTracking.sessionDate(it, zone) == yesterday }
+        .maxByOrNull { it.endAt ?: 0L }
+    val wakeSession = lastNight
     val naps = sessions.filter { it.kind == SleepKind.NAP && it.endAt != null }
         .filter { SleepTracking.sessionDate(it, zone) == today }
         .sumOf { SleepTracking.durationMinutes(it, nowMillis) }
     val timeFormat = DateTimeFormatter.ofPattern("h:mm a")
-    val bedtime = LocalTime.of(20, 0).format(timeFormat)
-    val afterFive = now.toLocalTime() >= LocalTime.of(17, 0)
+    val recent = sessions.filter { it.endAt != null }
+        .sortedByDescending { it.endAt ?: it.startAt }
+        .take(7)
+    val nightMinutes = lastNight?.let { SleepTracking.durationMinutes(it, nowMillis) }
+    val nightProgress = nightMinutes?.toFloat()?.div(preferences.sleepGoalMinutes.coerceAtLeast(1))
+        ?.coerceIn(0f, 1f) ?: 0f
+    val bedtime = SleepTracking.formatBedtime(preferences.bedtimeMinuteOfDay)
 
-    Card(shape = MaterialTheme.shapes.extraLarge,
+    Card(
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-        modifier = Modifier.fillMaxWidth().animateContentSize()) {
+        modifier = Modifier.fillMaxWidth().animateContentSize()
+    ) {
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.76f),
-                    shape = MaterialTheme.shapes.large, modifier = Modifier.size(46.dp)) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.76f),
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.size(46.dp)
+                ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Bedtime, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(24.dp))
+                        Icon(
+                            Icons.Outlined.Bedtime, null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(24.dp)
+                        )
                     }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Sleep & rest", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer)
-                    Text("Night sleep 8 PM–8 AM · daytime rests are naps", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f))
+                    Text(
+                        "Sleep & rest",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Text(
+                        "Night sleep is grouped by wake-up date; daytime rest is tracked as naps.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                    )
+                }
+                IconButton(onClick = onEditPreferences) {
+                    Icon(Icons.Outlined.Tune, contentDescription = "Sleep goals and schedule",
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
             }
-            Spacer(Modifier.height(15.dp))
+
+            Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                SleepTimeTile("Wake-up today",
-                    wakeSession?.endAt?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalTime().format(timeFormat) } ?: "—",
-                    modifier = Modifier.weight(1f))
-                SleepTimeTile(if (afterFive) "Sleep tonight" else "Bedtime goal",
-                    if (active != null) "In progress" else bedtime,
-                    if (afterFive && active == null) "Night window opens at 8 PM" else null,
-                    Modifier.weight(1f))
+                SleepTimeTile(
+                    "Slept last night",
+                    nightMinutes?.let { durationLabel(it) } ?: "—",
+                    nightMinutes?.let { "of ${durationLabel(preferences.sleepGoalMinutes.toLong())} goal" }
+                        ?: "No completed session",
+                    Modifier.weight(1f)
+                )
+                SleepTimeTile(
+                    "Woke up today",
+                    wakeSession?.endAt?.let {
+                        Instant.ofEpochMilli(it).atZone(zone).toLocalTime().format(timeFormat)
+                    } ?: "—",
+                    wakeSession?.endAt?.let {
+                        Instant.ofEpochMilli(it).atZone(zone).toLocalDate()
+                            .format(DateTimeFormatter.ofPattern("d MMM"))
+                    } ?: "No wake time saved",
+                    Modifier.weight(1f)
+                )
             }
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                SleepTimeTile(
+                    "Slept yesterday",
+                    sleptYesterday?.let { durationLabel(SleepTracking.durationMinutes(it, nowMillis)) } ?: "—",
+                    sleptYesterday?.endAt?.let {
+                        "Woke " + Instant.ofEpochMilli(it).atZone(zone).toLocalTime().format(timeFormat)
+                    } ?: "No session saved",
+                    Modifier.weight(1f)
+                )
+                SleepTimeTile(
+                    "Bedtime target",
+                    bedtime,
+                    "${durationLabel(preferences.sleepGoalMinutes.toLong())} sleep goal",
+                    Modifier.weight(1f)
+                )
+            }
+
+            if (lastNight != null) {
+                Spacer(Modifier.height(13.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Last night's goal progress", style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Spacer(Modifier.weight(1f))
+                    Text("${(nightProgress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { nightProgress },
+                    modifier = Modifier.fillMaxWidth().height(7.dp),
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.15f)
+                )
+            }
+
             if (active != null) {
                 Spacer(Modifier.height(12.dp))
                 val elapsed = SleepTracking.durationMinutes(active, nowMillis)
-                Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f), shape = MaterialTheme.shapes.large) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                    shape = MaterialTheme.shapes.large
+                ) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(if (active.kind == SleepKind.NIGHT_SLEEP) "Night sleep in progress" else "Nap in progress",
-                                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text("Started " + Instant.ofEpochMilli(active.startAt).atZone(zone).format(timeFormat) +
-                                " · " + durationLabel(elapsed), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (active.kind == SleepKind.NIGHT_SLEEP) "Night sleep in progress" else "Nap in progress",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "Started " + Instant.ofEpochMilli(active.startAt).atZone(zone).format(timeFormat) +
+                                    " · " + durationLabel(elapsed),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Icon(Icons.Outlined.Alarm, null, tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             } else {
-                Spacer(Modifier.height(12.dp))
-                Text(if (afterFive) "When you turn in, start a session. Daymark will save the time you wake up."
-                    else "Check in when you rest. Daymark records the start time and saves the session when you wake.",
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Start when you go to bed or take a rest. Daymark saves the exact start and wake-up times.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f))
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f)
+                )
             }
+
             Spacer(Modifier.height(11.dp))
-            FilledTonalButton(onClick = if (active == null) onStart else onWake, modifier = Modifier.fillMaxWidth()) {
+            FilledTonalButton(
+                onClick = if (active == null) onStart else onWake,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Icon(if (active == null) Icons.Outlined.Bedtime else Icons.Outlined.Check, null)
-                Spacer(Modifier.width(8.dp)); Text(if (active == null) "Start sleep / nap" else "Wake up & save")
+                Spacer(Modifier.width(8.dp))
+                Text(if (active == null) "Start sleep / nap" else "Wake up & save")
             }
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Nap time today", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                Spacer(Modifier.weight(1f))
-                Text(durationLabel(naps), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onAddSession) { Text("Add past sleep") }
+                Text(
+                    "Today's naps · ${durationLabel(naps)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
             }
-            wakeSession?.let {
-                Spacer(Modifier.height(4.dp))
-                Text("Last night: " + durationLabel(SleepTracking.durationMinutes(it, nowMillis)) +
-                    " · woke at " + Instant.ofEpochMilli(it.endAt!!).atZone(zone).format(timeFormat),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f))
-            }
-            val recent = sessions.filter { it.endAt != null }.take(4)
+
             if (recent.isNotEmpty()) {
-                Spacer(Modifier.height(15.dp))
-                Text("Recent sleep history", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer)
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Recent sleep history",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
                 recent.forEach { session ->
-                    val date = SleepTracking.sessionDate(session, zone).format(DateTimeFormatter.ofPattern("d MMM"))
+                    val dateLabel = SleepTracking.sessionDate(session, zone)
+                        .format(DateTimeFormatter.ofPattern("d MMM"))
                     val start = Instant.ofEpochMilli(session.startAt).atZone(zone).format(timeFormat)
-                    val end = Instant.ofEpochMilli(session.endAt!!).atZone(zone).format(timeFormat)
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (session.kind == SleepKind.NIGHT_SLEEP) "Night sleep" else "Nap / rest",
-                            modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Text(date + " · " + start + " – " + end, style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.76f))
-                        Spacer(Modifier.width(8.dp))
-                        Text(durationLabel(SleepTracking.durationMinutes(session, nowMillis)),
-                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    val end = session.endAt?.let { Instant.ofEpochMilli(it).atZone(zone).format(timeFormat) } ?: "In progress"
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (session.kind == SleepKind.NIGHT_SLEEP) "Night sleep" else "Nap / rest",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                "$dateLabel · $start – $end",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.76f)
+                            )
+                        }
+                        Text(
+                            session.endAt?.let { durationLabel(SleepTracking.durationMinutes(session, nowMillis)) } ?: "Active",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        if (session.endAt != null) {
+                            IconButton(onClick = { onEditSession(session) }) {
+                                Icon(Icons.Outlined.Edit, contentDescription = "Edit sleep session",
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                            IconButton(onClick = { onDeleteSession(session) }) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete sleep session",
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                        }
                     }
                 }
+            } else {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Your completed sleep sessions will appear here. You can edit or remove any saved entry.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                )
             }
         }
     }
