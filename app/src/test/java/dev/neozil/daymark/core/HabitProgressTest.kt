@@ -62,4 +62,18 @@ class HabitProgressTest {
         )
         assertEquals(3, HabitProgress.longestStreak("read", 10, history))
     }
+    @Test
+    fun volumeTargetConvertsBetweenLitresAndMillilitresWithoutChangingValue() {
+        assertEquals(2_000, AmountUnits.toMillilitres(2.0, "L"))
+        assertEquals(1_750, AmountUnits.toMillilitres(1.75, "L"))
+        assertEquals(1_750, AmountUnits.toMillilitres(1_750.0, "ml"))
+    }
+
+    @Test
+    fun displayedVolumeConversionPreservesDecimalPrecision() {
+        assertEquals(1.75, AmountUnits.convert(1_750.0, "ml", "L"), 0.000001)
+        assertEquals(1_750.0, AmountUnits.convert(1.75, "L", "ml"), 0.000001)
+        assertEquals("1.75", AmountUnits.formatInput(1.75))
+    }
+
 }
