@@ -17,8 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -28,6 +27,8 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun TodayScreen(
@@ -148,10 +149,23 @@ private fun GoalRing(
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 260f), label = "goal-ring")
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val width = this.size.minDimension * 0.095f
-            drawArc(track, -90f, 360f, false, style = Stroke(width, cap = StrokeCap.Round))
-            if (animated > 0f) drawArc(color, -90f, 360f * animated, false,
-                style = Stroke(width, cap = StrokeCap.Round))
+            // Dotted 270° goal arc: closer to the dashboard style in the user's reference.
+            val dotCount = if (size >= 100.dp) 32 else 20
+            val dotRadius = this.size.minDimension * 0.026f
+            val orbitRadius = this.size.minDimension / 2f - dotRadius * 2.2f
+            val activeDots = (animated * dotCount).toInt()
+            for (index in 0 until dotCount) {
+                val angle = Math.toRadians(135.0 + (270.0 / (dotCount - 1)) * index)
+                val center = Offset(
+                    x = this.size.width / 2f + cos(angle).toFloat() * orbitRadius,
+                    y = this.size.height / 2f + sin(angle).toFloat() * orbitRadius
+                )
+                drawCircle(
+                    color = if (index < activeDots) color else track,
+                    radius = dotRadius,
+                    center = center
+                )
+            }
         }
         Text(value, style = if (size >= 100.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold, color = valueColor)
