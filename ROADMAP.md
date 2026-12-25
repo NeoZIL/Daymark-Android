@@ -1,78 +1,86 @@
 # Daymark — Product Roadmap
 
-**Current milestone:** M1 — Application foundation  
-**Current version:** 0.1.0 foundation prototype
+**Current milestone:** M2 — Habit management and complete lifecycle  
+**Current version:** 0.2.0 — early functional foundation
 
-## M0 — Project foundation
-- [x] Public GitHub repository created.
-- [x] Product scope and technical direction documented.
-- [x] Initial Android project and documentation committed.
-- [x] GitHub Actions test/build workflow added.
-- [ ] Add issue and pull-request templates.
-- [ ] Verify CI on the default branch.
+The detailed product requirements, individual micro-features, interaction definitions and acceptance criteria live in [docs/PRODUCT_BLUEPRINT.md](docs/PRODUCT_BLUEPRINT.md).
 
-## M1 — Application foundation
-- [x] Kotlin and Compose project scaffold.
-- [x] Material 3 theme tokens and light/dark schemes.
-- [x] Today dashboard prototype.
-- [x] Navigation scaffolding.
-- [x] In-memory habit interactions.
-- [x] Shared progress calculations and unit tests.
-- [ ] Add Gradle Wrapper.
-- [ ] Add Room and DataStore.
-- [ ] Add UI tests and preview coverage.
-- [ ] Validate on a physical Android device.
+## M0 — Project and product foundation
+- [x] Public GitHub repository and GNU GPL-3.0-only licence.
+- [x] Kotlin / Jetpack Compose / Material 3 project.
+- [x] CI builds debug and release APKs.
+- [x] Reduce unused icon payload and measure APK size.
+- [x] Research multiple independent habit tracker references.
+- [x] Define Daymark's own feature and interaction blueprint.
 
-## M2 — Habit engine
-- [ ] Yes/no, count, duration, measurable and reduce/avoid habits.
-- [ ] Flexible daily, selected-day and weekly schedules.
-- [ ] Completion, partial, skipped, rest-day and missed states.
-- [ ] Historical editing and daily notes.
-- [ ] Schedule-aware streak calculations.
-- [ ] Local persistence and migrations.
+## M1 — Functional tracking foundation
+- [x] Check-in, count and measurable-amount domain models.
+- [x] Local SQLite habit and dated log persistence.
+- [x] Quick-add and custom amount logging.
+- [x] Undo latest log entry.
+- [x] Monthly calendar driven by persisted activity.
+- [x] Starter insights derived from saved history.
+- [x] Unit tests for measurable goals, completion and streak calculations.
+- [ ] Add standard Gradle Wrapper.
+- [ ] Add database migration/instrumentation tests and app UI tests.
+- [ ] Verify the UI on a physical Android device.
 
-## M3 — Application experience
-- [ ] Full Today dashboard.
-- [ ] Habit library and details.
-- [ ] Calendar and contribution heatmap.
-- [ ] Habit strength and consistency analytics.
-- [ ] Routines and focus timers.
+## M2 — Habit management (current)
+- [ ] Shared Create / Edit habit form.
+- [ ] Open individual habit detail page.
+- [ ] Active / Archived habit library.
+- [ ] Edit title, category, tracking type, unit, target, quick-add steps, icon and colour.
+- [ ] Archive without removing history.
+- [ ] Restore archived habits.
+- [ ] Permanently delete with explicit confirmation and cascade handling.
+- [ ] Reorder and filter active habits.
+- [ ] Add undo-safe management feedback.
 
-## M4 — Widgets and notifications
-- [ ] Jetpack Glance widget foundation.
-- [ ] Daily progress and checklist widgets.
-- [ ] Single-habit and weekly widgets.
-- [ ] Widget resizing, configuration and direct actions.
-- [ ] Reminder scheduling, quiet hours and notification actions.
+## M3 — History and schedule engine
+- [ ] Selected-day log editor and past-day backfill.
+- [ ] Per-day notes and journal.
+- [ ] Daily, selected weekdays, N-per-week and interval schedules.
+- [ ] Done, partial, skipped, rest and missed outcomes.
+- [ ] Schedule-aware streak and habit-strength score.
+- [ ] Count-up journey goals, head-start and finish-date estimates.
+- [ ] 7 / 30 / 90 / 365-day statistics and month recaps.
 
-## M5 — Google account and Drive backup
-- [ ] Optional Google authentication using Credential Manager.
-- [ ] Separate, least-privilege Drive authorization.
-- [ ] Private appDataFolder backup.
-- [ ] User-visible export and restore.
-- [ ] Scheduled backup and integrity verification.
+## M4 — Additional tracking experiences
+- [ ] Duration habit timer with pause / resume and recovery.
+- [ ] Avoid / quit habit and days-free counter.
+- [ ] Flexible decimal/custom units and increment presets.
+- [ ] Habit milestones.
+- [ ] Sealed future-self letters with Android Keystore encryption.
+- [ ] Optional Today Tasks, separate from habit analytics.
 
-## M6 — Multi-device synchronization
-- [ ] Stable record IDs and change tracking.
-- [ ] Deletion markers and conflict handling.
-- [ ] Safe merge and interrupted-sync recovery.
-- [ ] Multi-device verification.
+## M5 — Design and personalisation
+- [ ] Full Material 3 Expressive component and motion system.
+- [ ] Day / Week / Grid views.
+- [ ] System / Light / Dark theme.
+- [ ] Theme seed colours, per-habit colours, type and card density controls.
+- [ ] Responsive list / compact layouts.
+- [ ] Accessibility, TalkBack, font scale and reduced-motion QA.
 
-## M7 — Stable release
-- [ ] Unit, database, UI, widget and backup tests.
-- [ ] Accessibility and performance review.
-- [ ] Physical-device verification.
-- [ ] Release build and signed APK workflow.
+## M6 — Reminders and widgets
+- [ ] Per-habit reminder scheduling and multiple reminder times.
+- [ ] Quiet hours and notification actions.
+- [ ] Reboot rescheduling and permission-denied handling.
+- [ ] Glance Today / single-habit / checklist / weekly widgets.
+- [ ] Widget resizing, configuration and direct logging.
 
-## M8 — Future integrations
-- [ ] Health Connect.
-- [ ] Wear OS.
-- [ ] Additional templates and personalisation.
+## M7 — Portability and release
+- [ ] Versioned JSON export/import.
+- [ ] CSV export.
+- [ ] Restore preview, transactional restore and pre-restore snapshot.
+- [ ] Optional Google Drive appDataFolder backup.
+- [ ] Database, UI, widget, notification and backup tests.
+- [ ] Release signing via protected CI secrets.
+- [ ] Physical-device performance, battery, accessibility and privacy review.
 
-## Release principles
-1. Core tracking works offline and without an account.
-2. Local Room data remains the source of truth.
-3. Backup and synchronization are separate features.
-4. No silent overwrites of user history.
-5. Material 3 Expressive visual quality is a release requirement.
-6. A feature is complete only after implementation, testing and device verification.
+## Later
+- [ ] Multi-device sync with conflict resolution, after backup is stable.
+- [ ] Health Connect and Wear OS integrations.
+
+## Definition of done
+
+A feature is not complete when only its screen exists. It must persist correctly, handle empty/loading/error states, support editing and recovery where appropriate, expose accessible controls, have tests for its domain behaviour and pass the debug and release CI build.
