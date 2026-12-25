@@ -367,19 +367,10 @@ private fun HabitEditorDialog(
     var symbolSearch by rememberSaveable(initialHabit?.id) { mutableStateOf("") }
     var showAllSymbols by rememberSaveable(initialHabit?.id) { mutableStateOf(false) }
     var targetText by rememberSaveable(initialHabit?.id) {
-        mutableStateOf(
-            if (initialHabit?.kind == HabitKind.AMOUNT && initialHabit.target >= 1000 && initialHabit.target % 1000 == 0)
-                (initialHabit.target / 1000).toString()
-            else (initialHabit?.target ?: 8).toString()
-        )
+        mutableStateOf((initialHabit?.target ?: if (kind == HabitKind.AMOUNT) 2000 else 8).toString())
     }
     var unitChoice by rememberSaveable(initialHabit?.id) {
-        mutableStateOf(
-            if (initialHabit?.kind == HabitKind.AMOUNT && initialHabit.unit == "ml" &&
-                initialHabit.target >= 1000 && initialHabit.target % 1000 == 0) "L"
-            else if (initialHabit?.kind == HabitKind.AMOUNT) "ml"
-            else initialHabit?.unit ?: "times"
-        )
+        mutableStateOf(initialHabit?.unit ?: if (kind == HabitKind.AMOUNT) "ml" else "times")
     }
     var quickAddsText by rememberSaveable(initialHabit?.id) {
         mutableStateOf(initialHabit?.quickAdds?.joinToString(",") ?: "1,2,3")
