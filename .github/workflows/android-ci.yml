@@ -36,14 +36,13 @@ jobs:
         run: yes | sdkmanager --licenses >/dev/null || true
 
       - name: Install Android SDK packages
-        run: sdkmanager --install "platforms;android-37" "build-tools;37.0.0"
+        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
 
-      # AGP 9.4.0 requires Gradle 9.6.0. AGP 9+ provides built-in Kotlin;
-      # the Compose compiler plugin is explicitly aligned to Kotlin 2.5.0.
-      - name: Set up Gradle 9.6.0
+      # AGP 8.13 and Kotlin 2.3.0 form the supported API 36 build baseline.
+      - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '9.6.0'
+          gradle-version: '8.13'
 
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
