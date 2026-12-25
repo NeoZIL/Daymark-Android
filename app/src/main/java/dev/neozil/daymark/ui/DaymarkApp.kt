@@ -127,6 +127,11 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     var appreciation by remember { mutableStateOf<Appreciation?>(null) }
     var currentTimeMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     var sleepGoalHours by rememberSaveable { mutableStateOf(8) }
+    var napGoalMinutes by rememberSaveable { mutableStateOf(0) }
+    var bedtimeGoal by rememberSaveable { mutableStateOf("") }
+    var wakeTimeGoal by rememberSaveable { mutableStateOf("") }
+    var calorieGoalKcal by rememberSaveable { mutableStateOf(0) }
+    var weightFrequency by rememberSaveable { mutableStateOf(MeasurementFrequency.DAILY) }
     val preferences = remember(context) { context.getSharedPreferences("daymark_preferences", 0) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var editingHabit by remember { mutableStateOf<HabitRecord?>(null) }
@@ -151,7 +156,14 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     }
 
     LaunchedEffect(store, todayKey) { refreshAll() }
-    LaunchedEffect(preferences) { sleepGoalHours = preferences.getInt("sleep_goal_hours", 8).coerceIn(0, 12) }
+    LaunchedEffect(preferences) {
+        sleepGoalHours = preferences.getInt("sleep_goal_hours", 8).coerceIn(0, 12)
+        napGoalMinutes = preferences.getInt("nap_goal_minutes", 0).coerceIn(0, 240)
+        bedtimeGoal = preferences.getString("bedtime_goal", "").orEmpty()
+        wakeTimeGoal = preferences.getString("wake_time_goal", "").orEmpty()
+        calorieGoalKcal = preferences.getInt("calorie_goal_kcal", 0).coerceIn(0, 6000)
+        weightFrequency = MeasurementFrequency.fromKey(preferences.getString("weight_frequency", "daily"))
+    }
     LaunchedEffect(appreciation) {
         appreciation?.let { message ->
             delay(AppreciationLibrary.durationMillis(message.message))
@@ -272,6 +284,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 sleepSessions = sleepSessions,
                 currentTimeMillis = currentTimeMillis,
                 sleepGoalHours = sleepGoalHours,
+                napGoalMinutes = napGoalMinutes,
                 activeSessions = activeSessions,
                 appreciation = appreciation,
                 onStartActivitySession = onStartActivitySession,
@@ -336,6 +349,16 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
             Destination.INSIGHTS -> InsightsScreen(
                 habits = habits, history = history, todayTotals = todayTotals,
                 calorieEntries = calorieEntries, weightEntries = weightEntries,
+                calorieGoalKcal = calorieGoalKcal,
+                weightFrequency = weightFrequency,
+                onCalorieGoalChange = { value ->
+                    calorieGoalKcal = value.coerceIn(0, 6000)
+                    preferences.edit().putInt("calorie_goal_kcal", calorieGoalKcal).apply()
+                },
+                onWeightFrequencyChange = { frequency ->
+                    weightFrequency = frequency
+                    preferences.edit().putString("weight_frequency", frequency.key).apply()
+                },
                 onAddCalories = { amount, note ->
                     refreshAfter { withContext(Dispatchers.IO) { wellnessStore.addCalories(LocalDate.now(), amount, note) } }
                 },
@@ -351,6 +374,26 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 onSleepGoalChange = { hours ->
                     sleepGoalHours = hours.coerceIn(0, 12)
                     preferences.edit().putInt("sleep_goal_hours", sleepGoalHours).apply()
+                },
+                napGoalMinutes = napGoalMinutes,
+                onNapGoalChange = { value ->
+                    napGoalMinutes = value.coerceIn(0, 240)
+                    preferences.edit().putInt("nap_goal_minutes", napGoalMinutes).apply()
+                },
+                bedtimeGoal = bedtimeGoal,
+                onBedtimeGoalChange = { value ->
+                    bedtimeGoal = value
+                    preferences.edit().putString("bedtime_goal", value).apply()
+                },
+                wakeTimeGoal = wakeTimeGoal,
+                onWakeTimeGoalChange = { value ->
+                    wakeTimeGoal = value
+                    preferences.edit().putString("wake_time_goal", value).apply()
+                },
+                calorieGoalKcal = calorieGoalKcal,
+                onCalorieGoalChange = { value ->
+                    calorieGoalKcal = value.coerceIn(0, 6000)
+                    preferences.edit().putInt("calorie_goal_kcal", calorieGoalKcal).apply()
                 },
                 onBack = { destinationName = previousDestinationName },
                 modifier = screenModifier
