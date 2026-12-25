@@ -442,6 +442,9 @@ fun InsightsScreen(
     val average = averageFor(dates)
     val previousAverage = averageFor(previousDates)
     val trackedDays = dates.count { date -> byDate[date.toString()]?.habitTotals?.values?.any { it > 0 } == true }
+    val completedGoalDays = dates.sumOf { date ->
+        DailyGoalProgress.evaluate(habits, byDate[date.toString()]?.habitTotals.orEmpty(), date).completedCount
+    }
     val todayStatus = DailyGoalProgress.evaluate(habits, todayTotals, today)
     val best = habits.maxOfOrNull { HabitProgress.longestStreak(it, history) } ?: 0
     val change = if (average != null && previousAverage != null) average - previousAverage else null
@@ -480,18 +483,44 @@ fun InsightsScreen(
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            MetricCard("Today", if (todayStatus.eligibleCount == 0) "—" else todayStatus.completedCount.toString() + "/" + todayStatus.eligibleCount,
-                if (todayStatus.eligibleCount == 0) "no goals scheduled" else todayStatus.percent.toString() + "% completed",
-                Modifier.weight(1f))
-            MetricCard(periodDays.toString() + "-day pace", average?.let { it.toString() + "%" } ?: "—",
-                change?.let { delta -> (if (delta > 0) "+" else "") + delta + "% vs previous" } ?: "not enough data to compare",
-                Modifier.weight(1f))
+            MetricCard(
+                "Goal completion",
+                average?.let { it.toString() + "%" } ?: "—",
+                change?.let { delta ->
+                    (if (delta > 0) "↑ " else if (delta < 0) "↓ " else "") +
+                        kotlin.math.abs(delta) + " pp vs previous " + periodDays + " days"
+                } ?: "No previous-period baseline",
+                Modifier.weight(1f)
+            )
+            MetricCard(
+                "Active days",
+                trackedDays.toString() + "/" + periodDays,
+                "days with saved activity",
+                Modifier.weight(1f)
+            )
         }
         Spacer(Modifier.height(9.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            MetricCard("Active days", trackedDays.toString() + "/" + periodDays, "days with saved activity", Modifier.weight(1f))
-            MetricCard("Best streak", if (best == 0) "—" else best.toString(), "scheduled days in a row", Modifier.weight(1f))
+            MetricCard(
+                "Best streak",
+                if (best == 0) "—" else best.toString() + " days",
+                "scheduled days in a row",
+                Modifier.weight(1f)
+            )
+            MetricCard(
+                "Goals reached",
+                completedGoalDays.toString(),
+                "completed goal-days",
+                Modifier.weight(1f)
+            )
         }
+        Text(
+            "Today: " + if (todayStatus.eligibleCount == 0) "no goals scheduled"
+                else "${todayStatus.completedCount}/${todayStatus.eligibleCount} goals reached",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp)
+        )
         Spacer(Modifier.height(14.dp))
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
