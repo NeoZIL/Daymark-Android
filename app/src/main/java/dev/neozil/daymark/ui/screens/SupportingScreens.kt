@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -39,6 +40,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,12 +54,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.neozil.daymark.core.HabitDaySummary
 import dev.neozil.daymark.core.DailyGoalProgress
 import dev.neozil.daymark.core.HabitKind
 import dev.neozil.daymark.core.HabitProgress
 import dev.neozil.daymark.core.HabitRecord
+import dev.neozil.daymark.data.WellnessEntry
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -322,8 +328,17 @@ fun InsightsScreen(
     habits: List<HabitRecord>,
     history: List<HabitDaySummary>,
     todayTotals: Map<String, Int>,
+    calorieEntries: List<WellnessEntry> = emptyList(),
+    weightEntries: List<WellnessEntry> = emptyList(),
+    onAddCalories: (Double, String) -> Unit = { _, _ -> },
+    onAddWeight: (Double, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    var showCaloriesDialog by rememberSaveable { mutableStateOf(false) }
+    var showWeightDialog by rememberSaveable { mutableStateOf(false) }
+    var wellnessValue by rememberSaveable { mutableStateOf("") }
+    var wellnessNote by rememberSaveable { mutableStateOf("") }
+    var weightUnit by rememberSaveable { mutableStateOf("kg") }
     val today = LocalDate.now()
     var periodDays by rememberSaveable { mutableStateOf(7) }
     val byDate = history.associateBy { it.date }.toMutableMap()
@@ -409,6 +424,52 @@ fun InsightsScreen(
                                 Text(if (periodDays == 7) dates[index].dayOfWeek.name.take(1) else "W" + (index + 1),
                                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Health tracking", style = MaterialTheme.typography.titleLarge)
+                val todayCalories = calorieEntries.filter { it.date == today.toString() }.sumOf { it.value }
+                val latestWeight = weightEntries.firstOrNull()
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Calories today", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (todayCalories == 0.0) "—" else todayCalories.toInt().toString() + " kcal",
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Latest weight", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(latestWeight?.let { "%.1f %s".format(java.util.Locale.US, it.value, it.unit) } ?: "—",
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text("Past 30 days: " + calorieEntries.size + " calorie entries · " +
+                    weightEntries.count { runCatching { LocalDate.parse(it.date) }.getOrNull()?.isAfter(today.minusDays(30)) == true } +
+                    " weigh-ins", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { wellnessValue = ""; wellnessNote = ""; showCaloriesDialog = true }) {
+                        Text("Add calories")
+                    }
+                    TextButton(onClick = { wellnessValue = ""; showWeightDialog = true }) {
+                        Text("Record weight")
+                    }
+                }
+                if (calorieEntries.isNotEmpty()) {
+                    Text("Recent food entries", style = MaterialTheme.typography.labelLarge)
+                    calorieEntries.take(3).forEach { entry ->
+                        Row {
+                            Text(entry.note.ifBlank { "Food entry" }, modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall)
+                            Text(entry.value.toInt().toString() + " kcal",
+                                style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -569,4 +630,51 @@ private fun progressLabel(value: Int, habit: HabitRecord): String = when {
     habit.kind == HabitKind.AMOUNT && habit.unit == "ml" ->
         (if (value >= 1000) (value / 1000f).let { "%.1f".format(it).trimEnd('0').trimEnd('.') } + " L" else value.toString() + " ml") + " / " + habitGoal(habit)
     else -> value.toString() + " / " + habit.target + " " + habit.unit
+    if (showCaloriesDialog) {
+        AlertDialog(
+            onDismissRequest = { showCaloriesDialog = false },
+            title = { Text("Add calorie entry") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = wellnessValue, onValueChange = { wellnessValue = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) },
+                        label = { Text("Calories (kcal)") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(value = wellnessNote, onValueChange = { wellnessNote = it.take(80) },
+                        label = { Text("Food / meal (optional)") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    wellnessValue.toDoubleOrNull()?.takeIf { it > 0.0 }?.let { onAddCalories(it, wellnessNote.trim()) }
+                    showCaloriesDialog = false
+                }, enabled = (wellnessValue.toDoubleOrNull() ?: 0.0) > 0.0) { Text("Save entry") }
+            },
+            dismissButton = { TextButton(onClick = { showCaloriesDialog = false }) { Text("Cancel") } }
+        )
+    }
+    if (showWeightDialog) {
+        AlertDialog(
+            onDismissRequest = { showWeightDialog = false },
+            title = { Text("Record body weight") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = wellnessValue, onValueChange = { wellnessValue = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) },
+                        label = { Text("Weight") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = weightUnit == "kg", onClick = { weightUnit = "kg" }, label = { Text("kg") })
+                        FilterChip(selected = weightUnit == "lb", onClick = { weightUnit = "lb" }, label = { Text("lb") })
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    wellnessValue.toDoubleOrNull()?.takeIf { it > 0.0 }?.let { onAddWeight(it, weightUnit) }
+                    showWeightDialog = false
+                }, enabled = (wellnessValue.toDoubleOrNull() ?: 0.0) > 0.0) { Text("Save measurement") }
+            },
+            dismissButton = { TextButton(onClick = { showWeightDialog = false }) { Text("Cancel") } }
+        )
+    }
+
 }
