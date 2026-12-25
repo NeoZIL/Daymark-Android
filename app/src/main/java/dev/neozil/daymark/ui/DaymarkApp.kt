@@ -308,7 +308,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                     ) {
                         Destination.entries.filter { it.visible }.forEach { item ->
                             NavigationBarItem(
-                                selected = current == item,
+                                selected = if (current == Destination.HABIT_DETAIL) item.name == previousDestinationName else current == item,
                                 onClick = { destinationName = item.name },
                                 icon = {
                                     Icon(item.icon, contentDescription = item.label,
