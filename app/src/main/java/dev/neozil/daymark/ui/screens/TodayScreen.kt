@@ -27,6 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,6 +46,7 @@ import dev.neozil.daymark.core.*
 import dev.neozil.daymark.data.ActivitySession
 import java.time.Instant
 import java.time.LocalTime
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.cos
@@ -68,6 +71,8 @@ fun TodayScreen(
     onOpenSettings: () -> Unit,
     onStartSleep: () -> Unit,
     onEndSleep: () -> Unit,
+    onEditSleepSession: (SleepSession, Long, Long) -> Unit = { _, _, _ -> },
+    onDeleteSleepSession: (SleepSession) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val now = Instant.ofEpochMilli(currentTimeMillis).atZone(ZoneId.systemDefault())
@@ -194,7 +199,7 @@ fun TodayScreen(
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
         Spacer(Modifier.height(14.dp))
-        SleepTrackerCard(sleepSessions, currentTimeMillis, sleepGoalHours, onStartSleep, onEndSleep)
+        SleepTrackerCard(sleepSessions, currentTimeMillis, sleepGoalHours, onStartSleep, onEndSleep, onEditSleepSession, onDeleteSleepSession)
         Spacer(Modifier.height(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -419,9 +424,14 @@ private fun HabitProgressIndicator(style: ProgressStyle, progress: Float, comple
 @Composable
 private fun SleepTrackerCard(
     sessions: List<SleepSession>, nowMillis: Long, goalHours: Int,
-    onStart: () -> Unit, onWake: () -> Unit
+    onStart: () -> Unit, onWake: () -> Unit,
+    onEditSession: (SleepSession, Long, Long) -> Unit,
+    onDeleteSession: (SleepSession) -> Unit
 ) {
     val zone = ZoneId.systemDefault()
+    var editingSession by remember { mutableStateOf<SleepSession?>(null) }
+    var editStartText by remember { mutableStateOf("") }
+    var editEndText by remember { mutableStateOf("") }
     val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
     val today = now.toLocalDate()
     val active = sessions.firstOrNull { it.endAt == null }
@@ -543,14 +553,54 @@ private fun SleepTrackerCard(
                             color = MaterialTheme.colorScheme.onSecondaryContainer)
                         Text(date + " · " + start + " – " + end, style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.76f))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text(durationLabel(SleepTracking.durationMinutes(session, nowMillis)),
                             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        IconButton(onClick = {
+                            editingSession = session
+                            editStartText = Instant.ofEpochMilli(session.startAt).atZone(zone)
+                                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+                            editEndText = Instant.ofEpochMilli(session.endAt!!).atZone(zone)
+                                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+                        }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Outlined.Edit, "Edit sleep entry", modifier = Modifier.size(17.dp))
+                        }
+                        IconButton(onClick = { onDeleteSession(session) }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Outlined.DeleteOutline, "Delete sleep entry", modifier = Modifier.size(17.dp))
+                        }
                     }
                 }
             }
         }
+    }
+    editingSession?.let { session ->
+        AlertDialog(
+            onDismissRequest = { editingSession = null },
+            title = { Text("Edit " + if (session.kind == SleepKind.NIGHT_SLEEP) "night sleep" else "nap") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter local date and time as YYYY-MM-DD HH:mm.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(value = editStartText, onValueChange = { editStartText = it.take(16) },
+                        label = { Text("Start") }, singleLine = true)
+                    OutlinedTextField(value = editEndText, onValueChange = { editEndText = it.take(16) },
+                        label = { Text("End / wake time") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                    val start = runCatching { LocalDateTime.parse(editStartText.trim(), formatter).atZone(zone).toInstant().toEpochMilli() }.getOrNull()
+                    val end = runCatching { LocalDateTime.parse(editEndText.trim(), formatter).atZone(zone).toInstant().toEpochMilli() }.getOrNull()
+                    if (start != null && end != null && end - start >= 60_000L) {
+                        onEditSession(session, start, end)
+                        editingSession = null
+                    }
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editingSession = null }) { Text("Cancel") } }
+        )
     }
 }
 
