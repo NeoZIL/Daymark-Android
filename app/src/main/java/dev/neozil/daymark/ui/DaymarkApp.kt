@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -28,6 +30,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -53,6 +66,7 @@ import dev.neozil.daymark.core.HabitDaySummary
 import dev.neozil.daymark.core.HabitKind
 import dev.neozil.daymark.core.HabitRecord
 import dev.neozil.daymark.core.SleepSession
+import dev.neozil.daymark.core.SleepPreferences
 import dev.neozil.daymark.data.HabitStore
 import dev.neozil.daymark.data.SleepStore
 import dev.neozil.daymark.ui.screens.CalendarScreen
@@ -61,6 +75,8 @@ import dev.neozil.daymark.ui.screens.HabitDetailScreen
 import dev.neozil.daymark.ui.screens.InsightsScreen
 import dev.neozil.daymark.ui.screens.SettingsScreen
 import dev.neozil.daymark.ui.screens.TodayScreen
+import dev.neozil.daymark.ui.screens.SleepSessionEditorDialog
+import dev.neozil.daymark.ui.screens.SleepPreferencesDialog
 import dev.neozil.daymark.ui.theme.DaymarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -72,7 +88,7 @@ import kotlin.math.roundToInt
 private enum class Destination(val label: String, val icon: ImageVector, val visible: Boolean = true) {
     TODAY("Today", Icons.Outlined.Home),
     HABITS("Habits", Icons.Outlined.CheckCircle),
-    CALENDAR("Calendar", Icons.Outlined.CalendarMonth),
+    CALENDAR("History", Icons.Outlined.CalendarMonth),
     INSIGHTS("Insights", Icons.Outlined.BarChart),
     SETTINGS("Settings", Icons.Outlined.Settings, visible = false),
     HABIT_DETAIL("Habit details", Icons.Outlined.CheckCircle, visible = false)
@@ -103,6 +119,12 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     var todayTotals by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var history by remember { mutableStateOf<List<HabitDaySummary>>(emptyList()) }
     var sleepSessions by remember { mutableStateOf<List<SleepSession>>(emptyList()) }
+    var sleepPreferences by remember { mutableStateOf(SleepPreferences()) }
+    var showSleepSessionEditor by rememberSaveable { mutableStateOf(false) }
+    var editingSleepSession by remember { mutableStateOf<SleepSession?>(null) }
+    var showSleepPreferences by rememberSaveable { mutableStateOf(false) }
+    var sleepDeleteCandidate by remember { mutableStateOf<SleepSession?>(null) }
+    var sleepConflictMessage by rememberSaveable { mutableStateOf(false) }
     var currentTimeMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var editingHabit by remember { mutableStateOf<HabitRecord?>(null) }
@@ -121,6 +143,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
             store.getHistory(today.minusYears(10).toString(), today.toString())
         }
         sleepSessions = withContext(Dispatchers.IO) { sleepStore.getSessions() }
+        sleepPreferences = withContext(Dispatchers.IO) { sleepStore.getPreferences() }
     }
 
     LaunchedEffect(store, todayKey) { refreshAll() }
@@ -161,95 +184,148 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar {
-                Destination.entries.filter { it.visible }.forEach { item ->
-                    NavigationBarItem(
-                        selected = current == item,
-                        onClick = { destinationName = item.name },
-                        icon = { Icon(item.icon, contentDescription = item.label) },
-                        label = { Text(item.label) }
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                if (current == Destination.TODAY || current == Destination.HABITS) {
+                    ExtendedFloatingActionButton(
+                        onClick = { showCreateDialog = true },
+                        icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                        text = { Text("New habit") },
+                        modifier = Modifier.padding(bottom = 9.dp)
                     )
                 }
-            }
-        },
-        floatingActionButton = {
-            if (current == Destination.TODAY || current == Destination.HABITS) {
-                ExtendedFloatingActionButton(
-                    onClick = { showCreateDialog = true },
-                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    text = { Text("New habit") }
-                )
+                androidx.compose.material3.Surface(
+                    modifier = Modifier.fillMaxWidth().shadow(5.dp, RoundedCornerShape(30.dp)),
+                    shape = RoundedCornerShape(30.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    NavigationBar(
+                        containerColor = Color.Transparent,
+                        tonalElevation = 0.dp
+                    ) {
+                        Destination.entries.filter { it.visible }.forEach { item ->
+                            val selected = current == item ||
+                                (current == Destination.HABIT_DETAIL && previousDestinationName == item.name)
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { destinationName = item.name },
+                                icon = { Icon(item.icon, contentDescription = item.label) },
+                                label = { Text(item.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            )
+                        }
+                    }
+                }
             }
         }
     ) { innerPadding ->
         val screenModifier = Modifier.fillMaxSize().padding(innerPadding)
-        when (current) {
-            Destination.TODAY -> TodayScreen(
-                habits = habits,
-                todayTotals = todayTotals,
-                sleepSessions = sleepSessions,
-                currentTimeMillis = currentTimeMillis,
-                onStartSleep = onStartSleep,
-                onEndSleep = onEndSleep,
-                onAddProgress = onAddProgress,
-                onUndoProgress = onUndoProgress,
-                onCustomProgress = { customHabit = it },
-                onOpenHabit = openHabit,
-                onOpenSettings = { destinationName = Destination.SETTINGS.name },
-                modifier = screenModifier
-            )
-            Destination.HABITS -> HabitsScreen(
-                habits = habits,
-                archivedHabits = archivedHabits,
-                onEdit = { editingHabit = it },
-                onArchive = { habit ->
-                    refreshAfter { withContext(Dispatchers.IO) { store.setArchived(habit.id, true) } }
-                },
-                onRestore = { habit ->
-                    refreshAfter { withContext(Dispatchers.IO) { store.setArchived(habit.id, false) } }
-                },
-                onDelete = { deleteCandidate = it },
-                onOpenHabit = openHabit,
-                modifier = screenModifier
-            )
-            Destination.HABIT_DETAIL -> {
-                val selectedHabit = (habits + archivedHabits).firstOrNull { it.id == selectedHabitId }
-                if (selectedHabit == null) {
-                    Column(modifier = screenModifier.padding(20.dp)) {
-                        Text("This habit is no longer available.")
-                        TextButton(onClick = { destinationName = previousDestinationName }) { Text("Go back") }
-                    }
-                } else {
-                    HabitDetailScreen(
-                        habit = selectedHabit,
-                        history = history,
-                        todayTotals = todayTotals,
-                        onBack = { destinationName = previousDestinationName },
-                        onEdit = { editingHabit = it },
-                        onArchive = { habit ->
-                            refreshAfter {
-                                withContext(Dispatchers.IO) { store.setArchived(habit.id, habit.archived) }
-                                destinationName = previousDestinationName
-                            }
-                        },
-                        onDelete = { deleteCandidate = it },
-                        onSetEntry = { habitId, date, amount ->
-                            refreshAfter {
-                                withContext(Dispatchers.IO) { store.setDailyTotal(habitId, date, amount) }
-                            }
-                        },
-                        modifier = screenModifier
+        AnimatedContent(
+            targetState = current,
+            label = "daymark-destination",
+            transitionSpec = {
+                (fadeIn(animationSpec = tween(220)) +
+                    slideInHorizontally(animationSpec = spring(dampingRatio = 0.9f, stiffness = 380f)) { it / 24 })
+                    .togetherWith(
+                        fadeOut(animationSpec = tween(150)) +
+                            slideOutHorizontally(animationSpec = tween(180)) { -it / 36 }
                     )
-                }
             }
-            Destination.CALENDAR -> CalendarScreen(habits = habits, history = history, modifier = screenModifier)
-            Destination.INSIGHTS -> InsightsScreen(habits = habits, history = history, todayTotals = todayTotals, modifier = screenModifier)
-            Destination.SETTINGS -> SettingsScreen(
-                darkTheme = darkTheme,
-                onDarkThemeChange = onDarkThemeChange,
-                onBack = { destinationName = Destination.TODAY.name },
-                modifier = screenModifier
-            )
+        ) { destination ->
+            when (destination) {
+                Destination.TODAY -> TodayScreen(
+                    habits = habits,
+                    todayTotals = todayTotals,
+                    sleepSessions = sleepSessions,
+                    currentTimeMillis = currentTimeMillis,
+                    onStartSleep = onStartSleep,
+                    onEndSleep = onEndSleep,
+                    onAddProgress = onAddProgress,
+                    onUndoProgress = onUndoProgress,
+                    onCustomProgress = { customHabit = it },
+                    onOpenHabit = openHabit,
+                    onEditHabit = { editingHabit = it },
+                    onOpenSettings = { destinationName = Destination.SETTINGS.name },
+                    sleepPreferences = sleepPreferences,
+                    onEditSleepPreferences = { showSleepPreferences = true },
+                    onAddSleepSession = {
+                        editingSleepSession = null
+                        showSleepSessionEditor = true
+                    },
+                    onEditSleepSession = {
+                        editingSleepSession = it
+                        showSleepSessionEditor = true
+                    },
+                    onDeleteSleepSession = { sleepDeleteCandidate = it },
+                    modifier = screenModifier
+                )
+                Destination.HABITS -> HabitsScreen(
+                    habits = habits,
+                    archivedHabits = archivedHabits,
+                    onEdit = { editingHabit = it },
+                    onArchive = { habit ->
+                        refreshAfter { withContext(Dispatchers.IO) { store.setArchived(habit.id, true) } }
+                    },
+                    onRestore = { habit ->
+                        refreshAfter { withContext(Dispatchers.IO) { store.setArchived(habit.id, false) } }
+                    },
+                    onDelete = { deleteCandidate = it },
+                    onOpenHabit = openHabit,
+                    modifier = screenModifier
+                )
+                Destination.HABIT_DETAIL -> {
+                    val selectedHabit = (habits + archivedHabits).firstOrNull { it.id == selectedHabitId }
+                    if (selectedHabit == null) {
+                        Column(modifier = screenModifier.padding(20.dp)) {
+                            Text("This habit is no longer available.")
+                            TextButton(onClick = { destinationName = previousDestinationName }) { Text("Go back") }
+                        }
+                    } else {
+                        HabitDetailScreen(
+                            habit = selectedHabit,
+                            history = history,
+                            todayTotals = todayTotals,
+                            onBack = { destinationName = previousDestinationName },
+                            onEdit = { editingHabit = it },
+                            onArchive = { habit ->
+                                refreshAfter {
+                                    withContext(Dispatchers.IO) { store.setArchived(habit.id, habit.archived) }
+                                    destinationName = previousDestinationName
+                                }
+                            },
+                            onDelete = { deleteCandidate = it },
+                            onSetEntry = { habitId, date, amount ->
+                                refreshAfter {
+                                    withContext(Dispatchers.IO) { store.setDailyTotal(habitId, date, amount) }
+                                }
+                            },
+                            modifier = screenModifier
+                        )
+                    }
+                }
+                Destination.CALENDAR -> CalendarScreen(habits = habits, history = history, modifier = screenModifier)
+                Destination.INSIGHTS -> InsightsScreen(
+                    habits = habits,
+                    history = history,
+                    todayTotals = todayTotals,
+                    sleepSessions = sleepSessions,
+                    modifier = screenModifier
+                )
+                Destination.SETTINGS -> SettingsScreen(
+                    darkTheme = darkTheme,
+                    onDarkThemeChange = onDarkThemeChange,
+                    onBack = { destinationName = Destination.TODAY.name },
+                    modifier = screenModifier
+                )
+            }
         }
     }
 
@@ -283,6 +359,63 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 editingHabit = null
                 refreshAfter { withContext(Dispatchers.IO) { store.updateHabit(updated) } }
             }
+        )
+    }
+
+    if (showSleepSessionEditor) {
+        SleepSessionEditorDialog(
+            initialSession = editingSleepSession,
+            defaultNowMillis = currentTimeMillis,
+            onDismiss = { showSleepSessionEditor = false },
+            onSave = { session ->
+                scope.launch {
+                    val savedId = withContext(Dispatchers.IO) { sleepStore.saveCompletedSession(session) }
+                    if (savedId != null) {
+                        showSleepSessionEditor = false
+                        editingSleepSession = null
+                        refreshAll()
+                    } else {
+                        sleepConflictMessage = true
+                    }
+                }
+            }
+        )
+    }
+
+    if (showSleepPreferences) {
+        SleepPreferencesDialog(
+            initial = sleepPreferences,
+            onDismiss = { showSleepPreferences = false },
+            onSave = { preferences ->
+                refreshAfter {
+                    withContext(Dispatchers.IO) { sleepStore.savePreferences(preferences) }
+                    showSleepPreferences = false
+                }
+            }
+        )
+    }
+
+    sleepDeleteCandidate?.let { session ->
+        AlertDialog(
+            onDismissRequest = { sleepDeleteCandidate = null },
+            title = { Text("Delete sleep session?") },
+            text = { Text("This removes only this saved sleep entry. Your other sessions and sleep goals remain unchanged.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    sleepDeleteCandidate = null
+                    refreshAfter { withContext(Dispatchers.IO) { sleepStore.deleteCompletedSession(session.id) } }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { sleepDeleteCandidate = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (sleepConflictMessage) {
+        AlertDialog(
+            onDismissRequest = { sleepConflictMessage = false },
+            title = { Text("Sleep session not saved") },
+            text = { Text("This session overlaps another saved session, has invalid times, or no longer exists. Adjust the times so each sleep entry represents a separate interval.") },
+            confirmButton = { TextButton(onClick = { sleepConflictMessage = false }) { Text("Got it") } }
         )
     }
 
