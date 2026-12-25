@@ -20,6 +20,18 @@ android {
     }
 
     buildTypes {
+        // Keep the debug variant installable, but shrink unused library code (especially
+        // the thousands of unused Material icon vectors) to avoid an unnecessarily large APK.
+        debug {
+            isDebuggable = true
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+
         release {
             isMinifyEnabled = true
             isShrinkResources = true
