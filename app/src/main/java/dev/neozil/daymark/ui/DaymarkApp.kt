@@ -232,9 +232,10 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
         refreshAfter {
             withContext(Dispatchers.IO) {
                 val active = activitySessionStore.getSessions(id).firstOrNull { it.endAt == null }
-                val finished = activitySessionStore.finishSession(id)
+                val finishedAt = System.currentTimeMillis()
+                val finished = activitySessionStore.finishSession(id, finishedAt)
                 if (finished && active != null) {
-                    val minutes = ((System.currentTimeMillis() - active.startAt) / 60_000L).toInt()
+                    val minutes = ((finishedAt - active.startAt) / 60_000L).toInt()
                     if (minutes > 0) store.addLog(id, LocalDate.now().toString(), minutes)
                 }
             }
