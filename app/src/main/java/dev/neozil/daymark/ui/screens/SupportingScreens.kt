@@ -412,7 +412,7 @@ private fun habitGoal(habit: HabitRecord): String = when (habit.kind) {
 
 private fun progressLabel(value: Int, habit: HabitRecord): String = when {
     habit.kind == HabitKind.CHECK -> if (value > 0) "Done" else "Not done"
-    habit.kind == HabitKind.AMOUNT && habit.unit == "ml" && value >= 1000 ->
-        (value / 1000f).let { "%.1f".format(it).trimEnd('0').trimEnd('.') } + " L / " + habitGoal(habit)
+    habit.kind == HabitKind.AMOUNT && habit.unit == "ml" ->
+        (if (value >= 1000) (value / 1000f).let { "%.1f".format(it).trimEnd('0').trimEnd('.') } + " L" else value.toString() + " ml") + " / " + habitGoal(habit)
     else -> value.toString() + " / " + habit.target + " " + habit.unit
 }
