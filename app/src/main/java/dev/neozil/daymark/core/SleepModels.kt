@@ -6,6 +6,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 
 enum class SleepKind { NIGHT_SLEEP, NAP }
 
@@ -24,7 +25,7 @@ data class SleepPreferences(
 
 /** Sessions started from 20:00–07:59 are night sleep; 08:00–19:59 are naps/rest. */
 object SleepTracking {
-    private val editorFormatter = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
+    private val editorFormatter = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(ResolverStyle.STRICT)
 
     fun classify(startAt: Long, zoneId: ZoneId = ZoneId.systemDefault()): SleepKind {
         val time = Instant.ofEpochMilli(startAt).atZone(zoneId).toLocalTime()
