@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.WaterDrop
@@ -41,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,40 +59,120 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun HabitsScreen(habits: List<HabitRecord>, modifier: Modifier = Modifier) {
+fun HabitsScreen(
+    habits: List<HabitRecord>,
+    archivedHabits: List<HabitRecord>,
+    onEdit: (HabitRecord) -> Unit,
+    onArchive: (HabitRecord) -> Unit,
+    onRestore: (HabitRecord) -> Unit,
+    onDelete: (HabitRecord) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showArchived by rememberSaveable { mutableStateOf(false) }
+    val visibleHabits = if (showArchived) archivedHabits else habits
+
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(18.dp))
         Text("Your habits", style = MaterialTheme.typography.headlineLarge)
-        Text("Your goals, routines and little rituals", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(16.dp))
-        if (habits.isEmpty()) {
-            EmptyState("Your habit library is empty", "Create a habit to see it here. Choose a check-in, count, or measurable amount goal.")
+        Text(
+            if (showArchived) "Restorable habits, with their history intact"
+            else "Shape your routines. Change them whenever life changes.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !showArchived, onClick = { showArchived = false },
+                label = { Text("Active (" + habits.size + ")") })
+            FilterChip(selected = showArchived, onClick = { showArchived = true },
+                label = { Text("Archived (" + archivedHabits.size + ")") })
+        }
+        Spacer(Modifier.height(12.dp))
+        if (visibleHabits.isEmpty()) {
+            EmptyState(
+                if (showArchived) "Nothing archived" else "Your habit library is empty",
+                if (showArchived) "Archived habits appear here. You can restore them without losing their history."
+                else "Create a habit to see it here. Choose a check-in, count, or measurable amount goal."
+            )
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                items(habits, key = { it.id }) { habit ->
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Surface(color = Color(habit.tintColor), shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier.size(44.dp)) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(habitIcon(habit.iconKey), contentDescription = null,
-                                        tint = Color(habit.accentColor), modifier = Modifier.size(22.dp))
-                                }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(habit.title, style = MaterialTheme.typography.titleMedium)
-                                Text(habit.category + "  ·  " + habitGoal(habit),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
+                items(visibleHabits, key = { it.id }) { habit ->
+                    HabitLibraryRow(
+                        habit = habit,
+                        archived = showArchived,
+                        onEdit = { onEdit(habit) },
+                        onArchive = { onArchive(habit) },
+                        onRestore = { onRestore(habit) },
+                        onDelete = { onDelete(habit) }
+                    )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HabitLibraryRow(
+    habit: HabitRecord,
+    archived: Boolean,
+    onEdit: () -> Unit,
+    onArchive: () -> Unit,
+    onRestore: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(color = Color(habit.tintColor), shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.size(44.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(habitIcon(habit.iconKey), contentDescription = null,
+                        tint = Color(habit.accentColor), modifier = Modifier.size(22.dp))
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(habit.title, style = MaterialTheme.typography.titleMedium)
+                Text(habit.category + "  ·  " + habitGoal(habit),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (archived) {
+                    Text("Archived · history preserved", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary)
+                }
+            }
+            androidx.compose.material3.IconButton(onClick = { menuExpanded = true }) {
+                Icon(Icons.Outlined.MoreVert, contentDescription = "Actions for " + habit.title)
+            }
+            androidx.compose.material3.DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false }
+            ) {
+                if (!archived) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Edit habit") },
+                        onClick = { menuExpanded = false; onEdit() }
+                    )
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Archive") },
+                        onClick = { menuExpanded = false; onArchive() }
+                    )
+                } else {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Restore") },
+                        onClick = { menuExpanded = false; onRestore() }
+                    )
+                }
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Delete permanently", color = MaterialTheme.colorScheme.error) },
+                    onClick = { menuExpanded = false; onDelete() }
+                )
             }
         }
     }
