@@ -2,7 +2,14 @@ package dev.neozil.daymark.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -281,7 +288,15 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
         }
     ) { innerPadding ->
         val screenModifier = Modifier.fillMaxSize().padding(innerPadding)
-        when (current) {
+        AnimatedContent(
+            targetState = current,
+            transitionSpec = {
+                (fadeIn(tween(220)) + slideInHorizontally(tween(280)) { it / 14 }) togetherWith
+                    (fadeOut(tween(170)) + slideOutHorizontally(tween(220)) { -it / 18 })
+            },
+            label = "destination-transition"
+        ) { screen ->
+        when (screen) {
             Destination.TODAY -> TodayScreen(
                 habits = habits,
                 todayTotals = todayTotals,
@@ -416,6 +431,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 onBack = { destinationName = previousDestinationName },
                 modifier = screenModifier
             )
+            }
         }
     }
 
