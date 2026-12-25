@@ -6,6 +6,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -15,9 +17,11 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -240,15 +244,27 @@ private fun HabitProgressCard(
 ) {
     val complete = HabitProgress.isComplete(total, habit.target)
     val ratio = HabitProgress.progressRatio(total, habit.target)
+    val headerInteraction = remember { MutableInteractionSource() }
+    val headerPressed by headerInteraction.collectIsPressedAsState()
+    val headerScale by animateFloatAsState(
+        targetValue = if (headerPressed) 0.985f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
+        label = "habit-header-press"
+    )
     Card(shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = modifier.fillMaxWidth().animateContentSize()) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(
-                Modifier.fillMaxWidth().combinedClickable(
-                    onClick = onOpen,
-                    onLongClick = onEdit
-                ),
+                Modifier.fillMaxWidth()
+                    .graphicsLayer { scaleX = headerScale; scaleY = headerScale }
+                    .combinedClickable(
+                        interactionSource = headerInteraction,
+                        onClickLabel = "Open ${habit.title}",
+                        onLongClickLabel = "Edit ${habit.title}",
+                        onClick = onOpen,
+                        onLongClick = onEdit
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(color = Color(habit.tintColor), shape = MaterialTheme.shapes.large, modifier = Modifier.size(46.dp)) {
