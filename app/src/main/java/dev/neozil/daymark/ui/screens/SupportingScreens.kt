@@ -624,7 +624,73 @@ fun InsightsScreen(
                 }
             }
         }
+    }    if (showCaloriesDialog) {
+        AlertDialog(
+            onDismissRequest = { showCaloriesDialog = false },
+            title = { Text("Add calorie entry") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = wellnessValue, onValueChange = { wellnessValue = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) },
+                        label = { Text("Calories (kcal)") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(value = wellnessNote, onValueChange = { wellnessNote = it.take(80) },
+                        label = { Text("Food / meal (optional)") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    wellnessValue.toDoubleOrNull()?.takeIf { value -> value > 0.0 }?.let { value -> onAddCalories(value, wellnessNote.trim()) }
+                    showCaloriesDialog = false
+                }, enabled = (wellnessValue.toDoubleOrNull() ?: 0.0) > 0.0) { Text("Save entry") }
+            },
+            dismissButton = { TextButton(onClick = { showCaloriesDialog = false }) { Text("Cancel") } }
+        )
     }
+    if (showWeightDialog) {
+        AlertDialog(
+            onDismissRequest = { showWeightDialog = false },
+            title = { Text("Record body weight") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = wellnessValue, onValueChange = { wellnessValue = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) },
+                        label = { Text("Weight") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = weightUnit == "kg", onClick = { weightUnit = "kg" }, label = { Text("kg") })
+                        FilterChip(selected = weightUnit == "lb", onClick = { weightUnit = "lb" }, label = { Text("lb") })
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    wellnessValue.toDoubleOrNull()?.takeIf { value -> value > 0.0 }?.let { value -> onAddWeight(value, weightUnit) }
+                    showWeightDialog = false
+                }, enabled = (wellnessValue.toDoubleOrNull() ?: 0.0) > 0.0) { Text("Save measurement") }
+            },
+            dismissButton = { TextButton(onClick = { showWeightDialog = false }) { Text("Cancel") } }
+        )
+    }
+    if (showCalorieGoalDialog) {
+        AlertDialog(
+            onDismissRequest = { showCalorieGoalDialog = false },
+            title = { Text("Set daily calorie target") },
+            text = {
+                OutlinedTextField(value = calorieGoalText,
+                    onValueChange = { calorieGoalText = it.filter(Char::isDigit).take(5) },
+                    label = { Text("Calories per day (kcal)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    calorieGoalText.toIntOrNull()?.let { value -> onCalorieGoalChange(value) }
+                    showCalorieGoalDialog = false
+                }, enabled = (calorieGoalText.toIntOrNull() ?: 0) > 0) { Text("Save target") }
+            },
+            dismissButton = { TextButton(onClick = { showCalorieGoalDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+
 }
 
 @Composable
@@ -845,71 +911,4 @@ private fun progressLabel(value: Int, habit: HabitRecord): String = when {
     habit.kind == HabitKind.AMOUNT && habit.unit == "ml" ->
         (if (value >= 1000) (value / 1000f).let { "%.1f".format(it).trimEnd('0').trimEnd('.') } + " L" else value.toString() + " ml") + " / " + habitGoal(habit)
     else -> value.toString() + " / " + habit.target + " " + habit.unit
-    if (showCaloriesDialog) {
-        AlertDialog(
-            onDismissRequest = { showCaloriesDialog = false },
-            title = { Text("Add calorie entry") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = wellnessValue, onValueChange = { wellnessValue = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) },
-                        label = { Text("Calories (kcal)") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    OutlinedTextField(value = wellnessNote, onValueChange = { wellnessNote = it.take(80) },
-                        label = { Text("Food / meal (optional)") }, singleLine = true)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    wellnessValue.toDoubleOrNull()?.takeIf { it > 0.0 }?.let { onAddCalories(it, wellnessNote.trim()) }
-                    showCaloriesDialog = false
-                }, enabled = (wellnessValue.toDoubleOrNull() ?: 0.0) > 0.0) { Text("Save entry") }
-            },
-            dismissButton = { TextButton(onClick = { showCaloriesDialog = false }) { Text("Cancel") } }
-        )
-    }
-    if (showWeightDialog) {
-        AlertDialog(
-            onDismissRequest = { showWeightDialog = false },
-            title = { Text("Record body weight") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = wellnessValue, onValueChange = { wellnessValue = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) },
-                        label = { Text("Weight") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = weightUnit == "kg", onClick = { weightUnit = "kg" }, label = { Text("kg") })
-                        FilterChip(selected = weightUnit == "lb", onClick = { weightUnit = "lb" }, label = { Text("lb") })
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    wellnessValue.toDoubleOrNull()?.takeIf { it > 0.0 }?.let { onAddWeight(it, weightUnit) }
-                    showWeightDialog = false
-                }, enabled = (wellnessValue.toDoubleOrNull() ?: 0.0) > 0.0) { Text("Save measurement") }
-            },
-            dismissButton = { TextButton(onClick = { showWeightDialog = false }) { Text("Cancel") } }
-        )
-    }
-
-    if (showCalorieGoalDialog) {
-        AlertDialog(
-            onDismissRequest = { showCalorieGoalDialog = false },
-            title = { Text("Set daily calorie target") },
-            text = {
-                OutlinedTextField(value = calorieGoalText,
-                    onValueChange = { calorieGoalText = it.filter(Char::isDigit).take(5) },
-                    label = { Text("Calories per day (kcal)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    calorieGoalText.toIntOrNull()?.let(onCalorieGoalChange)
-                    showCalorieGoalDialog = false
-                }, enabled = (calorieGoalText.toIntOrNull() ?: 0) > 0) { Text("Save target") }
-            },
-            dismissButton = { TextButton(onClick = { showCalorieGoalDialog = false }) { Text("Cancel") } }
-        )
-    }
-
 }
