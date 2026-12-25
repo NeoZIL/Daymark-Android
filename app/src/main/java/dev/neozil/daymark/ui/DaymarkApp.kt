@@ -1,5 +1,8 @@
 package dev.neozil.daymark.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -104,6 +107,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     var history by remember { mutableStateOf<List<HabitDaySummary>>(emptyList()) }
     var sleepSessions by remember { mutableStateOf<List<SleepSession>>(emptyList()) }
     var currentTimeMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    var sleepGoalHours by rememberSaveable { mutableStateOf(8) }
+    val preferences = remember(context) { context.getSharedPreferences("daymark_preferences", 0) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var editingHabit by remember { mutableStateOf<HabitRecord?>(null) }
     var deleteCandidate by remember { mutableStateOf<HabitRecord?>(null) }
@@ -124,6 +129,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     }
 
     LaunchedEffect(store, todayKey) { refreshAll() }
+    LaunchedEffect(preferences) { sleepGoalHours = preferences.getInt("sleep_goal_hours", 8).coerceIn(0, 12) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -140,6 +146,17 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     }
 
     val current = Destination.entries.firstOrNull { it.name == destinationName } ?: Destination.TODAY
+    BackHandler(enabled = current != Destination.TODAY || showCreateDialog || editingHabit != null || deleteCandidate != null || customHabit != null) {
+        when {
+            deleteCandidate != null -> deleteCandidate = null
+            customHabit != null -> customHabit = null
+            editingHabit != null -> editingHabit = null
+            showCreateDialog -> showCreateDialog = false
+            current == Destination.HABIT_DETAIL -> { selectedHabitId = null; destinationName = previousDestinationName }
+            current == Destination.SETTINGS -> destinationName = previousDestinationName
+            current != Destination.TODAY -> destinationName = Destination.TODAY.name
+        }
+    }
     val openHabit: (HabitRecord) -> Unit = { habit ->
         previousDestinationName = current.name
         selectedHabitId = habit.id
@@ -161,12 +178,12 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar {
+            NavigationBar(modifier = Modifier.animateContentSize()) {
                 Destination.entries.filter { it.visible }.forEach { item ->
                     NavigationBarItem(
                         selected = current == item,
                         onClick = { destinationName = item.name },
-                        icon = { Icon(item.icon, contentDescription = item.label) },
+                        icon = { Icon(item.icon, contentDescription = item.label, modifier = Modifier.animateContentSize()) },
                         label = { Text(item.label) }
                     )
                 }
@@ -189,13 +206,14 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 todayTotals = todayTotals,
                 sleepSessions = sleepSessions,
                 currentTimeMillis = currentTimeMillis,
+                sleepGoalHours = sleepGoalHours,
                 onStartSleep = onStartSleep,
                 onEndSleep = onEndSleep,
                 onAddProgress = onAddProgress,
                 onUndoProgress = onUndoProgress,
                 onCustomProgress = { customHabit = it },
                 onOpenHabit = openHabit,
-                onOpenSettings = { destinationName = Destination.SETTINGS.name },
+                onOpenSettings = { previousDestinationName = current.name; destinationName = Destination.SETTINGS.name },
                 modifier = screenModifier
             )
             Destination.HABITS -> HabitsScreen(
@@ -247,7 +265,12 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
             Destination.SETTINGS -> SettingsScreen(
                 darkTheme = darkTheme,
                 onDarkThemeChange = onDarkThemeChange,
-                onBack = { destinationName = Destination.TODAY.name },
+                sleepGoalHours = sleepGoalHours,
+                onSleepGoalChange = { hours ->
+                    sleepGoalHours = hours.coerceIn(0, 12)
+                    preferences.edit().putInt("sleep_goal_hours", sleepGoalHours).apply()
+                },
+                onBack = { destinationName = previousDestinationName },
                 modifier = screenModifier
             )
         }
