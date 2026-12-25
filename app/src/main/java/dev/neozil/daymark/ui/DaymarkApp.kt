@@ -62,6 +62,10 @@ import dev.neozil.daymark.core.ProgressStyle
 import dev.neozil.daymark.core.MeasurementFrequency
 import dev.neozil.daymark.core.HabitSymbolLibrary
 import dev.neozil.daymark.core.SleepSession
+import dev.neozil.daymark.core.Appreciation
+import dev.neozil.daymark.core.AppreciationLibrary
+import dev.neozil.daymark.data.ActivitySession
+import dev.neozil.daymark.data.ActivitySessionStore
 import dev.neozil.daymark.data.HabitStore
 import dev.neozil.daymark.data.SleepStore
 import dev.neozil.daymark.ui.screens.CalendarScreen
@@ -101,6 +105,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     val context = LocalContext.current
     val store = remember(context) { HabitStore(context.applicationContext) }
     val sleepStore = remember(context) { SleepStore(context.applicationContext) }
+    val activitySessionStore = remember(context) { ActivitySessionStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val today = LocalDate.now()
     val todayKey = today.toString()
@@ -112,6 +117,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     var todayTotals by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var history by remember { mutableStateOf<List<HabitDaySummary>>(emptyList()) }
     var sleepSessions by remember { mutableStateOf<List<SleepSession>>(emptyList()) }
+    var activitySessions by remember { mutableStateOf<List<ActivitySession>>(emptyList()) }
+    var appreciation by remember { mutableStateOf<Appreciation?>(null) }
     var currentTimeMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     var sleepGoalHours by rememberSaveable { mutableStateOf(8) }
     val preferences = remember(context) { context.getSharedPreferences("daymark_preferences", 0) }
@@ -132,10 +139,17 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
             store.getHistory(today.minusYears(10).toString(), today.toString())
         }
         sleepSessions = withContext(Dispatchers.IO) { sleepStore.getSessions() }
+        activitySessions = withContext(Dispatchers.IO) { activitySessionStore.getSessions() }
     }
 
     LaunchedEffect(store, todayKey) { refreshAll() }
     LaunchedEffect(preferences) { sleepGoalHours = preferences.getInt("sleep_goal_hours", 8).coerceIn(0, 12) }
+    LaunchedEffect(appreciation) {
+        appreciation?.let { message ->
+            delay(AppreciationLibrary.durationMillis(message.message))
+            appreciation = null
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -169,7 +183,29 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
         destinationName = Destination.HABIT_DETAIL.name
     }
     val onAddProgress: (String, Int) -> Unit = { id, amount ->
+        val habit = habits.firstOrNull { it.id == id }
+        val before = todayTotals[id] ?: 0
+        val after = before + amount
+        if (habit != null && habit.goalEnabled && before < habit.target && after >= habit.target) {
+            appreciation = AppreciationLibrary.entries().random()
+        }
         refreshAfter { withContext(Dispatchers.IO) { store.addLog(id, todayKey, amount) } }
+    }
+    val activeSessions = activitySessions.filter { it.endAt == null }.associateBy { it.habitId }
+    val onStartActivitySession: (String, String) -> Unit = { id, type ->
+        refreshAfter { withContext(Dispatchers.IO) { activitySessionStore.startSession(id, type) } }
+    }
+    val onStopActivitySession: (String) -> Unit = { id ->
+        refreshAfter {
+            withContext(Dispatchers.IO) {
+                val active = activitySessionStore.getSessions(id).firstOrNull { it.endAt == null }
+                val finished = activitySessionStore.finishSession(id)
+                if (finished && active != null) {
+                    val minutes = ((System.currentTimeMillis() - active.startAt) / 60_000L).toInt()
+                    if (minutes > 0) store.addLog(id, LocalDate.now().toString(), minutes)
+                }
+            }
+        }
     }
     val onUndoProgress: (String) -> Unit = { id ->
         refreshAfter { withContext(Dispatchers.IO) { store.undoLastLog(id, todayKey) } }
@@ -213,6 +249,10 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 sleepSessions = sleepSessions,
                 currentTimeMillis = currentTimeMillis,
                 sleepGoalHours = sleepGoalHours,
+                activeSessions = activeSessions,
+                appreciation = appreciation,
+                onStartActivitySession = onStartActivitySession,
+                onStopActivitySession = onStopActivitySession,
                 onStartSleep = onStartSleep,
                 onEndSleep = onEndSleep,
                 onAddProgress = onAddProgress,
