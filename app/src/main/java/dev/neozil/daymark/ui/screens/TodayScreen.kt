@@ -1,6 +1,9 @@
 package dev.neozil.daymark.ui.screens
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -69,6 +72,7 @@ fun TodayScreen(
     onDeleteSleepSession: (SleepSession) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val motionEnabled = remember { ValueAnimator.areAnimatorsEnabled() }
     val now = Instant.ofEpochMilli(currentTimeMillis).atZone(ZoneId.systemDefault())
     val today = now.toLocalDate()
     val dailyGoals = DailyGoalProgress.eligible(habits, today)
@@ -94,8 +98,8 @@ fun TodayScreen(
         }
         AnimatedVisibility(
             visible = appreciation != null,
-            enter = fadeIn() + scaleIn(initialScale = 0.92f),
-            exit = fadeOut() + scaleOut(targetScale = 0.96f)
+            enter = if (motionEnabled) fadeIn() + scaleIn(initialScale = 0.92f) else EnterTransition.None,
+            exit = if (motionEnabled) fadeOut() + scaleOut(targetScale = 0.96f) else ExitTransition.None
         ) {
             appreciation?.let { item ->
                 Surface(
@@ -164,8 +168,11 @@ fun TodayScreen(
                     shape = CircleShape
                 ) {
                     Text(
-                        if (reached) "You're all caught up ✨"
-                        else (habits.size - completed).coerceAtLeast(0).toString() + " left to go",
+                        when {
+                            reached -> "You're all caught up ✨"
+                            dailyGoals.isEmpty() -> "Nothing scheduled today"
+                            else -> (dailyGoals.size - completed).coerceAtLeast(0).toString() + " left to go"
+                        },
                         Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (reached) MaterialTheme.colorScheme.onTertiaryContainer
@@ -654,10 +661,4 @@ private fun formatIncrement(value: Int, habit: HabitRecord): String =
     else if (habit.kind == HabitKind.AMOUNT) value.toString() + " " + habit.unit
     else value.toString()
 
-private fun iconFor(key: String): androidx.compose.ui.graphics.vector.ImageVector = when (key) {
-    "water" -> Icons.Outlined.WaterDrop
-    "read" -> Icons.Outlined.MenuBook
-    "move" -> Icons.Outlined.DirectionsWalk
-    "mind" -> Icons.Outlined.SelfImprovement
-    else -> Icons.Outlined.CheckCircle
-}
+private fun iconFor(key: String): androidx.compose.ui.graphics.vector.ImageVector = habitIcon(key)
