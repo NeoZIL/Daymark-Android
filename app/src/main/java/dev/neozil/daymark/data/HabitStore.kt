@@ -146,6 +146,13 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
             put("created_on", habit.createdOn)
             put("archived", if (habit.archived) 1 else 0)
             put("sort_order", habit.sortOrder)
+            put("tracking_mode", habit.trackingMode.key)
+            put("goal_enabled", if (habit.goalEnabled) 1 else 0)
+            put("daily_goal_enabled", if (habit.countsTowardDailyGoal) 1 else 0)
+            put("schedule_days", habit.scheduleDays.filter { it in 1..7 }.distinct().sorted().joinToString(",").ifBlank { "1,2,3,4,5,6,7" })
+            put("widget_layout", habit.widgetLayout.key)
+            put("progress_style", habit.progressStyle.key)
+            put("measurement_frequency", habit.measurementFrequency.key)
         }
         return writableDatabase.update("habits", values, "id = ?", arrayOf(habit.id)) > 0
     }
