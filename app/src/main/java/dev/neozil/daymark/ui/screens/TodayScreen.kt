@@ -1,19 +1,31 @@
 package dev.neozil.daymark.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.neozil.daymark.core.*
+import dev.neozil.daymark.data.ActivitySession
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -37,6 +50,10 @@ fun TodayScreen(
     sleepSessions: List<SleepSession>,
     currentTimeMillis: Long,
     sleepGoalHours: Int = 8,
+    activeSessions: Map<String, ActivitySession> = emptyMap(),
+    appreciation: Appreciation? = null,
+    onStartActivitySession: (String, String) -> Unit = { _, _ -> },
+    onStopActivitySession: (String) -> Unit = {},
     onAddProgress: (String, Int) -> Unit,
     onUndoProgress: (String) -> Unit,
     onCustomProgress: (HabitRecord) -> Unit,
@@ -68,6 +85,32 @@ fun TodayScreen(
                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
             IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "Settings") }
+        }
+        AnimatedVisibility(
+            visible = appreciation != null,
+            enter = fadeIn() + scaleIn(initialScale = 0.92f),
+            exit = fadeOut() + scaleOut(targetScale = 0.96f)
+        ) {
+            appreciation?.let { item ->
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(when (item.animation) {
+                            "confetti", "confetti_drift", "soft_fireworks", "tiny_fireworks" -> "🎉"
+                            "petals", "ribbon" -> "🌸"
+                            "floating_stars", "star_burst", "twinkle", "sparkle", "soft_sparkles" -> "✨"
+                            "pulse", "radiant_ring", "glow" -> "💫"
+                            else -> "👏"
+                        }, style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.width(10.dp))
+                        Text(item.message, style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(17.dp))
         Card(
@@ -173,9 +216,11 @@ fun TodayScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 pair.forEach { habit ->
                     val total = todayTotals[habit.id] ?: 0
-                    HabitProgressCard(habit, total,
+                    HabitProgressCard(habit, total, activeSessions[habit.id],
                         { onAddProgress(habit.id, it) }, { onUndoProgress(habit.id) },
                         { onCustomProgress(habit) }, { onOpenHabit(habit) },
+                        { onStartActivitySession(habit.id, habit.title) },
+                        { onStopActivitySession(habit.id) },
                         modifier = Modifier.weight(1f))
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -222,58 +267,112 @@ private fun GoalRing(
 
 @Composable
 private fun HabitProgressCard(
-    habit: HabitRecord, total: Int, onAdd: (Int) -> Unit,
-    onUndo: () -> Unit, onCustom: () -> Unit, onOpen: () -> Unit,
+    habit: HabitRecord,
+    total: Int,
+    activeSession: ActivitySession?,
+    onAdd: (Int) -> Unit,
+    onUndo: () -> Unit,
+    onCustom: () -> Unit,
+    onOpen: () -> Unit,
+    onStartSession: () -> Unit,
+    onStopSession: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val complete = HabitProgress.isComplete(total, habit.target)
-    val ratio = HabitProgress.progressRatio(total, habit.target)
-    Card(shape = MaterialTheme.shapes.extraLarge,
+    var selectedQuickAdd by remember(habit.id) { mutableIntStateOf(0) }
+    val complete = habit.goalEnabled && HabitProgress.isComplete(total, habit.target)
+    val ratio = if (habit.goalEnabled) HabitProgress.progressRatio(total, habit.target) else 0f
+    val shape = when (habit.widgetLayout) {
+        WidgetLayout.EXPRESSIVE -> MaterialTheme.shapes.extraLarge
+        WidgetLayout.COMPACT -> MaterialTheme.shapes.large
+        WidgetLayout.MINIMAL -> MaterialTheme.shapes.medium
+    }
+    val cardPadding = if (habit.widgetLayout == WidgetLayout.COMPACT) 10.dp else 12.dp
+    Card(shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(cardPadding)) {
             Row(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
                 Surface(color = Color(habit.tintColor), shape = MaterialTheme.shapes.large, modifier = Modifier.size(46.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(iconFor(habit.iconKey), null, tint = Color(habit.accentColor), modifier = Modifier.size(24.dp))
                     }
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(habit.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(habit.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(habit.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                GoalRing(ratio, 54.dp, if (complete) "✓" else (ratio * 100).toInt().toString() + "%",
-                    if (complete) MaterialTheme.colorScheme.tertiary else Color(habit.accentColor))
+                HabitProgressIndicator(habit.progressStyle, ratio, complete, Color(habit.accentColor))
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(formatAmount(total, habit), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.width(6.dp))
-                Text("of " + formatGoal(habit), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (activeSession != null) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Session active", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Text("Started " + java.time.Instant.ofEpochMilli(activeSession.startAt)
+                            .atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("h:mm a")),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    Text(formatAmount(total, habit), style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.width(6.dp))
+                    if (habit.goalEnabled) Text("of " + formatGoal(habit), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else Text(habit.unit, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Spacer(Modifier.weight(1f))
-                if (total > 0) IconButton(onClick = onUndo, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Outlined.Undo, "Undo last entry", modifier = Modifier.size(19.dp))
+                if (total > 0) IconButton(onClick = onUndo, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Outlined.Undo, "Undo last entry", modifier = Modifier.size(18.dp))
                 }
-                // Keep the action row geometry stable when a goal is completed.
             }
-            Spacer(Modifier.height(10.dp))
-            when (habit.kind) {
-                HabitKind.CHECK -> FilledTonalButton(onClick = { onAdd(1) }, modifier = Modifier.fillMaxWidth().height(44.dp), enabled = !complete) {
-                    Icon(Icons.Outlined.Check, null); Spacer(Modifier.width(7.dp))
-                    Text(if (complete) "Completed today" else "Check in", maxLines = 1)
+            Spacer(Modifier.height(9.dp))
+            when {
+                habit.trackingMode == TrackingMode.SESSION -> {
+                    FilledTonalButton(
+                        onClick = if (activeSession == null) onStartSession else onStopSession,
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                    ) {
+                        Icon(if (activeSession == null) Icons.Outlined.PlayArrow else Icons.Outlined.Stop, null)
+                        Spacer(Modifier.width(7.dp))
+                        Text(if (activeSession == null) "Start session" else "Stop & save", maxLines = 1)
+                    }
                 }
-                HabitKind.COUNT, HabitKind.AMOUNT -> {
+                habit.kind == HabitKind.CHECK -> {
+                    FilledTonalButton(onClick = { onAdd(1) }, modifier = Modifier.fillMaxWidth().height(44.dp), enabled = !complete) {
+                        Icon(Icons.Outlined.Check, null); Spacer(Modifier.width(7.dp))
+                        Text(if (complete) "Completed today" else "Check in", maxLines = 1)
+                    }
+                }
+                else -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val quickAdd = habit.quickAdds.firstOrNull() ?: 1
-                        FilledTonalButton(
-                            onClick = { onAdd(quickAdd) },
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                        ) {
-                            Icon(Icons.Outlined.Add, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(3.dp))
-                            Text(formatIncrement(quickAdd, habit), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Column(Modifier.weight(1f)) {
+                            val quickAdds = habit.quickAdds.ifEmpty { listOf(1) }
+                            val selected = selectedQuickAdd.coerceIn(0, quickAdds.lastIndex)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                quickAdds.forEachIndexed { index, amount ->
+                                    FilterChip(
+                                        selected = selected == index,
+                                        onClick = { selectedQuickAdd = index },
+                                        label = { Text(formatIncrement(amount, habit), maxLines = 1) }
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            FilledTonalButton(
+                                onClick = { onAdd(quickAdds[selected]) },
+                                modifier = Modifier.fillMaxWidth().height(42.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp)
+                            ) {
+                                Icon(Icons.Outlined.Add, null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Add " + formatIncrement(quickAdds[selected], habit), maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
+                            }
                         }
                         IconButton(onClick = onCustom, modifier = Modifier.size(38.dp)) {
                             Icon(Icons.Outlined.Tune, "Custom amount")
@@ -281,6 +380,29 @@ private fun HabitProgressCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HabitProgressIndicator(style: ProgressStyle, progress: Float, complete: Boolean, accent: Color) {
+    val animated by animateFloatAsState(progress.coerceIn(0f, 1f),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 260f), label = "habit-progress")
+    when (style) {
+        ProgressStyle.DOTTED_RING -> GoalRing(animated, 54.dp, if (complete) "✓" else (animated * 100).toInt().toString() + "%", accent)
+        ProgressStyle.BAR -> Column(Modifier.width(68.dp), horizontalAlignment = Alignment.End) {
+            Text((animated * 100).toInt().toString() + "%", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            LinearProgressIndicator(progress = { animated }, modifier = Modifier.fillMaxWidth().height(6.dp))
+        }
+        ProgressStyle.NUMBER -> Text(if (complete) "Done" else (animated * 100).toInt().toString() + "%",
+            style = MaterialTheme.typography.titleMedium, color = accent, fontWeight = FontWeight.Bold)
+        ProgressStyle.BATTERY -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(width = 45.dp, height = 23.dp)
+                .border(1.dp, accent, RoundedCornerShape(5.dp)).padding(2.dp)) {
+                Box(Modifier.fillMaxWidth(animated).fillMaxHeight().background(accent, RoundedCornerShape(3.dp)))
+            }
+            Box(Modifier.width(3.dp).height(9.dp).background(accent, RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)))
         }
     }
 }
