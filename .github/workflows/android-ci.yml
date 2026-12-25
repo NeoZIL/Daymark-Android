@@ -36,13 +36,13 @@ jobs:
         run: yes | sdkmanager --licenses >/dev/null || true
 
       - name: Install Android SDK packages
-        run: sdkmanager --install "platforms;android-37" "build-tools;36.0.0"
+        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
 
-      # AGP 9.1.1 supports API 37; its built-in Kotlin is 2.2.10.
-      - name: Set up Gradle 9.3.1
+      # AGP 8.13 and Kotlin 2.3.0 use the API 36 stable build baseline.
+      - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '9.3.1'
+          gradle-version: '8.13'
 
       - name: Run unit tests and assemble both variants
         run: |
