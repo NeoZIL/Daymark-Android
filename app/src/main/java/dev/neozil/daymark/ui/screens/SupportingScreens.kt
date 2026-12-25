@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.neozil.daymark.core.HabitDaySummary
+import dev.neozil.daymark.core.DailyGoalProgress
 import dev.neozil.daymark.core.HabitKind
 import dev.neozil.daymark.core.HabitProgress
 import dev.neozil.daymark.core.HabitRecord
@@ -230,12 +231,14 @@ fun CalendarScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         week.forEach { date ->
                             if (date == null) {
-                                Spacer(Modifier.weight(1f).height(40.dp))
+                                Spacer(Modifier.weight(1f).height(44.dp))
                             } else {
                                 val summary = summaries[date.toString()]
-                                val count = summary?.completedHabits(habits) ?: 0
-                                val hasActivity = summary?.habitTotals?.values?.any { it > 0 } == true
-                                val ratio = if (habits.isEmpty()) 0f else count.toFloat() / habits.size
+                                val totals = summary?.habitTotals.orEmpty()
+                                val dayStatus = DailyGoalProgress.evaluate(habits, totals, date)
+                                val count = dayStatus.completedCount
+                                val hasActivity = totals.values.any { it > 0 }
+                                val ratio = dayStatus.percent / 100f
                                 val isSelected = date == selectedDate
                                 val cellColor = when {
                                     isSelected -> MaterialTheme.colorScheme.primary
@@ -248,11 +251,15 @@ fun CalendarScreen(
                                     onClick = { selectedDate = date },
                                     color = cellColor,
                                     shape = MaterialTheme.shapes.medium,
-                                    modifier = Modifier.weight(1f).height(40.dp)
+                                    modifier = Modifier.weight(1f).height(44.dp)
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                         Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.labelMedium,
                                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                                        if (dayStatus.eligibleCount > 0) {
+                                            Text(dayStatus.percent.toString() + "%", style = MaterialTheme.typography.labelSmall,
+                                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
                                 }
                             }
@@ -273,8 +280,10 @@ fun CalendarScreen(
         Spacer(Modifier.height(16.dp))
         Text(selectedDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
             style = MaterialTheme.typography.titleLarge)
-        Text("Daily activity", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val selectedStatus = DailyGoalProgress.evaluate(habits, selectedSummary?.habitTotals.orEmpty(), selectedDate)
+        Text("Daily activity · " + selectedStatus.completedCount + "/" + selectedStatus.eligibleCount +
+            " goals · " + selectedStatus.percent + "%",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         if (habits.isEmpty()) {
             EmptyState("Nothing to show yet", "Add habits and log progress to build your calendar.")
@@ -296,7 +305,7 @@ fun CalendarScreen(
                             }
                             Spacer(Modifier.height(5.dp))
                             LinearProgressIndicator(
-                                progress = { HabitProgress.progressRatio(value, habit.target) },
+                                progress = { if (habit.goalEnabled) HabitProgress.progressRatio(value, habit.target) else 0f },
                                 modifier = Modifier.fillMaxWidth().height(5.dp)
                             )
                         }
@@ -315,31 +324,58 @@ fun InsightsScreen(
     modifier: Modifier = Modifier
 ) {
     val today = LocalDate.now()
+    var periodDays by rememberSaveable { mutableStateOf(7) }
     val byDate = history.associateBy { it.date }.toMutableMap()
     byDate[today.toString()] = HabitDaySummary(today.toString(), todayTotals)
-    val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
-    val scores = week.map { date ->
-        val summary = byDate[date.toString()]
-        if (summary == null || habits.isEmpty()) 0f else summary.completionRatio(habits)
+    val dates = (periodDays - 1 downTo 0).map { today.minusDays(it.toLong()) }
+    val previousDates = (periodDays * 2 - 1 downTo periodDays).map { today.minusDays(it.toLong()) }
+    fun averageFor(days: List<LocalDate>): Int? {
+        val scores = days.mapNotNull { date ->
+            if (DailyGoalProgress.eligible(habits, date).isEmpty()) null
+            else DailyGoalProgress.evaluate(habits, byDate[date.toString()]?.habitTotals.orEmpty(), date).percent
+        }
+        return if (scores.isEmpty()) null else scores.average().toInt()
     }
-    val trackedDays = history.count { it.habitTotals.values.any { value -> value > 0 } }
-    val average = if (scores.isEmpty()) 0 else (scores.average() * 100).toInt()
+    val average = averageFor(dates)
+    val previousAverage = averageFor(previousDates)
+    val trackedDays = dates.count { date -> byDate[date.toString()]?.habitTotals?.values?.any { it > 0 } == true }
+    val todayStatus = DailyGoalProgress.evaluate(habits, todayTotals, today)
+    val best = habits.maxOfOrNull { HabitProgress.longestStreak(it, history) } ?: 0
+    val change = if (average != null && previousAverage != null) average - previousAverage else null
+    val chartValues = if (periodDays == 7) dates.map { date ->
+        if (DailyGoalProgress.eligible(habits, date).isEmpty()) null
+        else DailyGoalProgress.evaluate(habits, byDate[date.toString()]?.habitTotals.orEmpty(), date).percent
+    } else (0..6).map { bucket ->
+        val bucketDates = dates.drop(bucket * 4).take(if (bucket == 6) 6 else 4)
+        val values = bucketDates.mapNotNull { date ->
+            if (DailyGoalProgress.eligible(habits, date).isEmpty()) null
+            else DailyGoalProgress.evaluate(habits, byDate[date.toString()]?.habitTotals.orEmpty(), date).percent
+        }
+        if (values.isEmpty()) null else values.average().toInt()
+    }
 
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(18.dp))
         Text("Your progress", style = MaterialTheme.typography.headlineLarge)
-        Text("A real picture of your consistency", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(16.dp))
+        Text("See patterns, not just numbers.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = periodDays == 7, onClick = { periodDays = 7 }, label = { Text("7 days") })
+            FilterChip(selected = periodDays == 30, onClick = { periodDays = 30 }, label = { Text("30 days") })
+        }
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            MetricCard("Today", HabitProgress.completedCount(todayTotals, habits).toString(),
-                "goals reached", Modifier.weight(1f))
-            MetricCard("7-day pace", "$average%", "average completion", Modifier.weight(1f))
+            MetricCard("Today", if (todayStatus.eligibleCount == 0) "—" else todayStatus.completedCount.toString() + "/" + todayStatus.eligibleCount,
+                if (todayStatus.eligibleCount == 0) "no goals scheduled" else todayStatus.percent.toString() + "% completed",
+                Modifier.weight(1f))
+            MetricCard(periodDays.toString() + "-day pace", average?.let { it.toString() + "%" } ?: "—",
+                change?.let { delta -> (if (delta > 0) "+" else "") + delta + "% vs previous" } ?: "not enough data to compare",
+                Modifier.weight(1f))
         }
         Spacer(Modifier.height(9.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            MetricCard("Active days", trackedDays.toString(), "days with entries", Modifier.weight(1f))
-            val best = habits.maxOfOrNull { HabitProgress.longestStreak(it.id, it.target, history) } ?: 0
-            MetricCard("Best streak", best.toString(), "days in a row", Modifier.weight(1f))
+            MetricCard("Active days", trackedDays.toString() + "/" + periodDays, "days with saved activity", Modifier.weight(1f))
+            MetricCard("Best streak", if (best == 0) "—" else best.toString(), "scheduled days in a row", Modifier.weight(1f))
         }
         Spacer(Modifier.height(14.dp))
         Card(
@@ -348,48 +384,64 @@ fun InsightsScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(16.dp)) {
-                Text("Last 7 days", style = MaterialTheme.typography.titleLarge)
-                Text("Based on your saved daily entries", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Consistency trend", style = MaterialTheme.typography.titleLarge)
+                Text(if (periodDays == 7) "Each bar represents one day" else "Each bar averages a group of days",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(17.dp))
-                Row(Modifier.fillMaxWidth().height(126.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.Bottom) {
-                    week.forEachIndexed { index, date ->
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Bottom) {
-                            val score = scores[index]
-                            Box(
-                                Modifier.fillMaxWidth().height((score * 88f + 3f).dp)
-                                    .background(if (date == today) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.small)
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(date.dayOfWeek.name.take(1), style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (chartValues.none { it != null }) {
+                    Text("No goal data for this period yet. Add a scheduled goal and log some progress to start your trend.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 28.dp))
+                } else {
+                    Row(Modifier.fillMaxWidth().height(126.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Bottom) {
+                        chartValues.forEachIndexed { index, score ->
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(((score ?: 0) * 0.88f + 3f).dp)
+                                        .background(if (index == chartValues.lastIndex && periodDays == 7)
+                                            MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                                            MaterialTheme.shapes.small)
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(if (periodDays == 7) dates[index].dayOfWeek.name.take(1) else "W" + (index + 1),
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }
             }
         }
         Spacer(Modifier.height(14.dp))
-        Text("Habit streaks", style = MaterialTheme.typography.titleLarge)
+        Text("Habit trends", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(7.dp))
         if (habits.isEmpty()) {
-            EmptyState("Your achievements start here", "As you log habits, you'll see your real streaks and activity.")
+            EmptyState("Your achievements start here", "As you log habits, you'll see their completion rates and schedule-aware streaks.")
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(habits, key = { it.id }) { habit ->
-                    val streak = HabitProgress.currentStreak(habit.id, habit.target, history, today)
-                    val best = HabitProgress.longestStreak(habit.id, habit.target, history)
+                    val streak = HabitProgress.currentStreak(habit, history, today)
+                    val longest = HabitProgress.longestStreak(habit, history)
+                    val completedDays = history.count { summary ->
+                        val day = runCatching { LocalDate.parse(summary.date) }.getOrNull()
+                        day != null && day.dayOfWeek.value in habit.scheduleDays &&
+                            HabitProgress.isComplete(summary.habitTotals[habit.id] ?: 0, habit.target)
+                    }
+                    val expectedDays = history.count { summary ->
+                        val day = runCatching { LocalDate.parse(summary.date) }.getOrNull()
+                        day != null && day.dayOfWeek.value in habit.scheduleDays
+                    }
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                         modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(habit.title, style = MaterialTheme.typography.titleSmall)
-                                Text("Best: $best days", style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Best: " + longest + " · " +
+                                    if (expectedDays == 0) "No scheduled data" else completedDays.toString() + "/" + expectedDays + " scheduled goals reached",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text("$streak day streak", style = MaterialTheme.typography.labelLarge,
+                            Text(streak.toString() + "-day streak", style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary)
                         }
                     }
