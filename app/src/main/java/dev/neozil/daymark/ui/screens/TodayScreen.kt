@@ -15,7 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowUndo
+import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DirectionsWalk
@@ -213,7 +213,7 @@ private fun HabitProgressCard(
                 Spacer(Modifier.weight(1f))
                 if (total > 0) {
                     IconButton(onClick = onUndo, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Outlined.ArrowUndo, contentDescription = "Undo last entry",
+                        Icon(Icons.Outlined.Undo, contentDescription = "Undo last entry",
                             modifier = Modifier.size(18.dp))
                     }
                 }
