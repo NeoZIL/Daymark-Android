@@ -1,6 +1,8 @@
 package dev.neozil.daymark.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -189,6 +191,7 @@ fun HabitsScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HabitLibraryRow(
     habit: HabitRecord,
@@ -217,11 +220,15 @@ private fun HabitLibraryRow(
                 }
             }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f).clickable(onClick = onOpen)) {
+            Column(Modifier.weight(1f).combinedClickable(onClick = onOpen, onLongClick = if (archived) null else onEdit)) {
                 Text(habit.title, style = MaterialTheme.typography.titleMedium)
                 Text(habit.category + "  ·  " + habitGoal(habit),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!archived) {
+                    Text("Hold to edit", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.82f))
+                }
                 if (archived) {
                     Text("Archived · history preserved", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.tertiary)
