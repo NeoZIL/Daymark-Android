@@ -85,7 +85,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     val context = LocalContext.current
     val store = remember(context) { HabitStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
-    val today = remember { LocalDate.now() }
+    val today = LocalDate.now()
     val todayKey = today.toString()
     var destinationName by rememberSaveable { mutableStateOf(Destination.TODAY.name) }
     var habits by remember { mutableStateOf<List<HabitRecord>>(emptyList()) }
