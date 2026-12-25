@@ -28,7 +28,9 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
                 icon_key TEXT NOT NULL,
                 accent_color INTEGER NOT NULL,
                 tint_color INTEGER NOT NULL,
-                created_on TEXT NOT NULL
+                created_on TEXT NOT NULL,
+                archived INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0
             )""".trimIndent()
         )
         db.execSQL(
@@ -45,11 +47,17 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
         db.execSQL("CREATE INDEX index_habit_logs_habit_date ON habit_logs(habit_id, log_date)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE habits ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE habits ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+        }
+    }
 
-    fun getHabits(): List<HabitRecord> {
+    fun getHabits(includeArchived: Boolean = false): List<HabitRecord> {
         val result = mutableListOf<HabitRecord>()
-        readableDatabase.query("habits", null, null, null, null, null, "created_on ASC").use { c ->
+        val selection = if (includeArchived) null else "archived = 0"
+        readableDatabase.query("habits", null, selection, null, null, null, "sort_order ASC, created_on ASC").use { c ->
             while (c.moveToNext()) {
                 result += HabitRecord(
                     id = c.getString(c.getColumnIndexOrThrow("id")),
@@ -63,7 +71,9 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
                     iconKey = c.getString(c.getColumnIndexOrThrow("icon_key")),
                     accentColor = c.getLong(c.getColumnIndexOrThrow("accent_color")),
                     tintColor = c.getLong(c.getColumnIndexOrThrow("tint_color")),
-                    createdOn = c.getString(c.getColumnIndexOrThrow("created_on"))
+                    createdOn = c.getString(c.getColumnIndexOrThrow("created_on")),
+                    archived = c.getInt(c.getColumnIndexOrThrow("archived")) != 0,
+                    sortOrder = c.getInt(c.getColumnIndexOrThrow("sort_order"))
                 )
             }
         }
@@ -83,8 +93,49 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
             put("accent_color", habit.accentColor)
             put("tint_color", habit.tintColor)
             put("created_on", habit.createdOn)
+            put("archived", if (habit.archived) 1 else 0)
+            put("sort_order", habit.sortOrder)
         }
         writableDatabase.insertOrThrow("habits", null, values)
+    }
+
+    /** Update a habit's definition without touching its dated history. */
+    fun updateHabit(habit: HabitRecord): Boolean {
+        val values = ContentValues().apply {
+            put("title", habit.title)
+            put("category", habit.category)
+            put("kind", habit.kind.key)
+            put("target", habit.target.coerceAtLeast(1))
+            put("unit", habit.unit)
+            put("quick_adds", habit.quickAdds.filter { it > 0 }.distinct().joinToString(",").ifBlank { "1" })
+            put("icon_key", habit.iconKey)
+            put("accent_color", habit.accentColor)
+            put("tint_color", habit.tintColor)
+            put("created_on", habit.createdOn)
+            put("archived", if (habit.archived) 1 else 0)
+            put("sort_order", habit.sortOrder)
+        }
+        return writableDatabase.update("habits", values, "id = ?", arrayOf(habit.id)) > 0
+    }
+
+    /** Archive and restore preserve all historical progress entries. */
+    fun setArchived(habitId: String, archived: Boolean): Boolean {
+        val values = ContentValues().apply { put("archived", if (archived) 1 else 0) }
+        return writableDatabase.update("habits", values, "id = ?", arrayOf(habitId)) > 0
+    }
+
+    /** Permanent deletion removes the habit and its history in one transaction. */
+    fun deleteHabit(habitId: String): Boolean {
+        val db = writableDatabase
+        db.beginTransaction()
+        return try {
+            db.delete("habit_logs", "habit_id = ?", arrayOf(habitId))
+            val deleted = db.delete("habits", "id = ?", arrayOf(habitId)) > 0
+            db.setTransactionSuccessful()
+            deleted
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun addLog(habitId: String, date: String, amount: Int) {
@@ -156,6 +207,6 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
 
     companion object {
         private const val DATABASE_NAME = "daymark.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
     }
 }
