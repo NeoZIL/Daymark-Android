@@ -14,26 +14,26 @@ Daymark is an Android-first habit tracker built with Kotlin, Jetpack Compose and
 - **Your data stays yours:** Google sign-in and Drive backup will be optional and separately authorised.
 
 ## Technology
-- Kotlin 2.5.0 (AGP built-in Kotlin)
-- Android Gradle Plugin 9.4.0
-- Gradle 9.6.0
-- Compose BOM 2026.12.00
-- Material 3 1.5.0 (stable)
-- Minimum Android API 26; compile API 37; target API 36
+- Kotlin 2.3.0
+- Android Gradle Plugin 8.13.0
+- Gradle 8.13
+- Compose BOM 2026.06.01
+- Material 3 1.4.0 stable
+- Minimum Android API 26; compile/target API 36
 - JDK 17
 
-AGP 9+ supplies built-in Kotlin support, so the legacy `org.jetbrains.kotlin.android` plugin is intentionally not applied. The Compose compiler plugin is aligned with Kotlin 2.5.0.
+The API 36 toolchain is intentionally pinned to compatible stable AndroidX releases. We will upgrade to the API 37 toolchain when the platform package is available in the standard Android SDK repository and the project can verify it in CI.
 
 ## Build locally
-1. Install Android Studio with JDK 17 and Android SDK Platform 37 / Build Tools 37.0.0.
+1. Install Android Studio with JDK 17 and Android SDK Platform 36 / Build Tools 36.0.0.
 2. Open the project root in Android Studio.
-3. Use Gradle 9.6.0 when prompted.
+3. Use Gradle 8.13 when prompted.
 4. Sync the project and run the **app** configuration on an emulator or connected device.
 
-The repository currently does not contain the official Gradle Wrapper JAR. CI provisions Gradle 9.6.0 directly. Generate and validate the standard wrapper before making wrapper-based builds the required path.
+The repository currently does not contain the official Gradle Wrapper JAR. CI provisions Gradle 8.13 directly. Generate and validate the standard wrapper before making wrapper-based builds the required path.
 
 ## Automatic builds
-GitHub Actions runs on every push, pull request and manual dispatch. It provisions JDK 17, Android SDK 37 and Gradle 9.6.0, runs unit tests, assembles a debug APK and uploads the APK as a 14-day workflow artifact. The workflow uses read-only repository permissions and requires no signing secrets.
+GitHub Actions runs on every push, pull request and manual dispatch. It provisions JDK 17, Android SDK 36 and Gradle 8.13, runs unit tests, assembles a debug APK and uploads the APK as a 14-day workflow artifact. The workflow uses read-only repository permissions and requires no signing secrets.
 
 ## Documentation
 - [Product roadmap](ROADMAP.md)
