@@ -78,6 +78,7 @@ import dev.neozil.daymark.core.ProgressStyle
 import dev.neozil.daymark.core.MeasurementFrequency
 import dev.neozil.daymark.core.HabitSymbolLibrary
 import dev.neozil.daymark.core.SleepSession
+import dev.neozil.daymark.core.SleepKind
 import dev.neozil.daymark.core.Appreciation
 import dev.neozil.daymark.core.AppreciationLibrary
 import dev.neozil.daymark.data.ActivitySession
@@ -266,6 +267,16 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 onResult(saved)
             }
         }
+    val onAddSleepSession: (Long, Long, SleepKind, (Boolean) -> Unit) -> Unit =
+        { startAt, endAt, kind, onResult ->
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    sleepStore.addCompletedSession(startAt, endAt, kind)
+                }
+                if (saved != null) refreshAll()
+                onResult(saved != null)
+            }
+        }
     val onDeleteSleepSession: (SleepSession) -> Unit = { session ->
         sleepDeleteCandidate = session
     }
@@ -335,6 +346,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 onStartSleep = onStartSleep,
                 onEndSleep = onEndSleep,
                 onEditSleepSession = onEditSleepSession,
+                onAddSleepSession = onAddSleepSession,
                 onDeleteSleepSession = onDeleteSleepSession,
                 onAddProgress = onAddProgress,
                 onUndoProgress = onUndoProgress,
