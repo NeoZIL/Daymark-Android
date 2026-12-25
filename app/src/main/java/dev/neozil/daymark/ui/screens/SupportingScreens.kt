@@ -411,6 +411,7 @@ fun InsightsScreen(
     var wellnessValue by rememberSaveable { mutableStateOf("") }
     var wellnessNote by rememberSaveable { mutableStateOf("") }
     var weightUnit by rememberSaveable { mutableStateOf("kg") }
+    var calorieGoalTextSetting by rememberSaveable { mutableStateOf(calorieGoalKcal.toString()) }
     val today = LocalDate.now()
     var periodDays by rememberSaveable { mutableStateOf(7) }
     val byDate = history.associateBy { it.date }.toMutableMap()
@@ -555,9 +556,18 @@ fun InsightsScreen(
                             label = { Text(frequency.name.lowercase().replaceFirstChar { it.uppercase() }) })
                     }
                 }
-                Text("Last 7 days: " + weightLast7.size + " weigh-ins · last 30 days: " + weightLast30.size +
-                    " weigh-ins", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                fun weightSummary(entries: List<WellnessEntry>): String {
+                    if (entries.isEmpty()) return "No measurements yet"
+                    val commonUnit = entries.groupBy { it.unit }.maxByOrNull { it.value.size }?.key ?: entries.first().unit
+                    val values = entries.filter { it.unit == commonUnit }.map { it.value }
+                    val average = values.average()
+                    return values.size.toString() + " entries · avg " +
+                        "%.1f".format(java.util.Locale.US, average) + " " + commonUnit
+                }
+                Text("Weekly summary · " + weightSummary(weightLast7),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Monthly summary · " + weightSummary(weightLast30),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { wellnessValue = ""; wellnessNote = ""; showCaloriesDialog = true }) {
                         Text("Add calories")
@@ -653,6 +663,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 )
+    var calorieTargetText by rememberSaveable { mutableStateOf(calorieGoalKcal.toString()) }
     Column(modifier = modifier.fillMaxSize().padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back") }
@@ -711,8 +722,16 @@ fun SettingsScreen(
                 Text("Calorie target", style = MaterialTheme.typography.titleMedium)
                 Text(if (calorieGoalKcal == 0) "Disabled" else "$calorieGoalKcal kcal per day",
                     style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                OutlinedTextField(value = calorieTargetText, onValueChange = {
+                    calorieTargetText = it.filter(Char::isDigit).take(5)
+                }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("Daily kcal · 0 disables target") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 Text("Optional intake target. You can also change it from Insights.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { onCalorieGoalChange(calorieTargetText.toIntOrNull()?.coerceIn(0, 6000) ?: 0) }) {
+                    Text("Save calorie target")
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
