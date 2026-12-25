@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -212,7 +214,10 @@ private fun CreateHabitDialog(onDismiss: () -> Unit, onCreate: (HabitRecord) -> 
         onDismissRequest = onDismiss,
         title = { Text("Create a habit", style = MaterialTheme.typography.headlineSmall) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
                 OutlinedTextField(value = title, onValueChange = { title = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Habit name") }, placeholder = { Text("e.g. Drink water") })
@@ -255,10 +260,18 @@ private fun CreateHabitDialog(onDismiss: () -> Unit, onCreate: (HabitRecord) -> 
                     )
                 }
                 Text("Icon", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("check", "water", "read", "move", "mind").forEach { key ->
-                        FilterChip(selected = iconKey == key, onClick = { iconKey = key },
-                            label = { Text(key.replaceFirstChar { it.uppercase() }) })
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("check", "water", "read").forEach { key ->
+                            FilterChip(selected = iconKey == key, onClick = { iconKey = key },
+                                label = { Text(key.replaceFirstChar { it.uppercase() }) })
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("move", "mind").forEach { key ->
+                            FilterChip(selected = iconKey == key, onClick = { iconKey = key },
+                                label = { Text(key.replaceFirstChar { it.uppercase() }) })
+                        }
                     }
                 }
                 Text("Colour", style = MaterialTheme.typography.labelLarge)
