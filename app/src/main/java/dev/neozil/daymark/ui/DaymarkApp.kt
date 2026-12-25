@@ -228,7 +228,13 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(modifier = Modifier.animateContentSize()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(32.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 3.dp
+            ) {
+            NavigationBar(modifier = Modifier.animateContentSize(), containerColor = Color.Transparent) {
                 Destination.entries.filter { it.visible }.forEach { item ->
                     NavigationBarItem(
                         selected = current == item,
@@ -237,6 +243,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                         label = { Text(item.label) }
                     )
                 }
+            }
             }
         },
         floatingActionButton = {
