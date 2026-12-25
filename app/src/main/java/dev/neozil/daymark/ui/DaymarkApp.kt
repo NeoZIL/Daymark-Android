@@ -71,7 +71,8 @@ private enum class Destination(val label: String, val icon: ImageVector, val vis
 
 @Composable
 fun DaymarkRoot() {
-    var darkTheme by rememberSaveable { mutableStateOf(isSystemInDarkTheme()) }
+    val systemDarkTheme = isSystemInDarkTheme()
+    var darkTheme by rememberSaveable { mutableStateOf(systemDarkTheme) }
     DaymarkTheme(darkTheme = darkTheme) {
         DaymarkApp(darkTheme = darkTheme, onDarkThemeChange = { darkTheme = it })
     }
