@@ -343,7 +343,13 @@ fun TodayScreen(
                 }
             }
         }
-        Spacer(Modifier.height(20.dp))
+        // Keep the final widget fully scrollable above the floating bottom
+        // navigation pill and Android gesture area. This is content clearance,
+        // not a change to widget sizing or the navigation's position.
+        Spacer(
+            Modifier.height(112.dp)
+                .testTag("today-bottom-navigation-clearance")
+        )
     }
 }
 
