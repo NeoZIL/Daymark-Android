@@ -273,7 +273,7 @@ fun TodayScreen(
                         shape = CircleShape
                     ) {
                         Text(
-                            "${contribution.title} ${(contribution.progress.coerceIn(0f, 1f) * 100f).let { it.roundToInt() }}%",
+                            "${contribution.title} ${((contribution.progress.coerceIn(0f, 1f) * 100f) + 0.5f).toInt()}%",
                             Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface
@@ -855,7 +855,7 @@ private fun SleepTrackerCard(
                     Spacer(Modifier.weight(1f))
                     Text(
                         durationLabel(lastNightMinutes) + " / " + goalHours + "h · " +
-                            (ratio * 100f).let { kotlin.math.roundToInt(it) } + "%",
+                            ((ratio * 100f) + 0.5f).toInt() + "%",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
