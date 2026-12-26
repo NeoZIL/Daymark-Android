@@ -6,6 +6,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -13,10 +14,13 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 
 object DaymarkSpacing {
@@ -42,6 +46,27 @@ enum class ThemeMode(val key: String, val title: String) {
     }
 }
 
+enum class ThemeGradientDirection(val key: String, val title: String) {
+    VERTICAL("vertical", "Vertical"),
+    DIAGONAL("diagonal", "Diagonal"),
+    HORIZONTAL("horizontal", "Horizontal"),
+    REVERSE_DIAGONAL("reverse_diagonal", "Reverse");
+
+    companion object {
+        fun fromKey(key: String): ThemeGradientDirection =
+            entries.firstOrNull { it.key == key } ?: DIAGONAL
+    }
+}
+
+data class DaymarkGradientSet(val canvas: Brush, val hero: Brush)
+
+val LocalDaymarkGradients = staticCompositionLocalOf {
+    DaymarkGradientSet(
+        canvas = Brush.linearGradient(listOf(Paper, Paper)),
+        hero = Brush.linearGradient(listOf(Mint, Mint))
+    )
+}
+
 data class PalettePreset(
     val id: String,
     val name: String,
@@ -53,7 +78,8 @@ data class PalettePreset(
 data class ThemeAppearance(
     val presetId: String = "daymark",
     val mode: ThemeMode = ThemeMode.GRADIENT,
-    val intensity: Float = 0.28f,
+    val intensity: Float = 0.36f,
+    val gradientDirection: ThemeGradientDirection = ThemeGradientDirection.DIAGONAL,
     val customName: String = "My palette",
     val customPrimary: String = "#5055C8",
     val customSecondary: String = "#B94F83",
@@ -162,65 +188,119 @@ fun DaymarkTheme(
         ?: DaymarkPalettes.first()
     val isCustom = appearance.presetId == "custom"
     val base = if (darkTheme) DaymarkDarkColors else DaymarkLightColors
-    val isDaymarkDefault = !isCustom && appearance.presetId == "daymark"
-    val primary = if (isDaymarkDefault) base.primary
-        else colorFromHex(if (isCustom) appearance.customPrimary else preset.primary, Forest)
-    val secondary = if (isDaymarkDefault) base.secondary
-        else colorFromHex(if (isCustom) appearance.customSecondary else preset.secondary, Color(0xFFB94F83))
-    val accent = if (isDaymarkDefault) base.tertiary
-        else colorFromHex(if (isCustom) appearance.customAccent else preset.accent, Color(0xFFB66C20))
+    val primary = colorFromHex(
+        if (isCustom) appearance.customPrimary else preset.primary,
+        base.primary
+    )
+    val secondary = colorFromHex(
+        if (isCustom) appearance.customSecondary else preset.secondary,
+        base.secondary
+    )
+    val accent = colorFromHex(
+        if (isCustom) appearance.customAccent else preset.accent,
+        base.tertiary
+    )
     val intensity = appearance.intensity.coerceIn(0f, 1f)
+
     val effectivePrimary = if (appearance.mode == ThemeMode.MONOCHROME) {
-        mix(primary, Color.Gray, 0.75f)
+        mix(primary, Color.Gray, 0.72f)
     } else primary
     val effectiveSecondary = when (appearance.mode) {
         ThemeMode.SOLID -> effectivePrimary
-        ThemeMode.TONAL -> mix(effectivePrimary, secondary, 0.35f)
-        ThemeMode.MONOCHROME -> mix(secondary, Color.Gray, 0.8f)
+        ThemeMode.TONAL -> mix(effectivePrimary, secondary, 0.32f)
+        ThemeMode.MONOCHROME -> mix(secondary, Color.Gray, 0.78f)
         else -> secondary
     }
-    val primaryContainer = if (isDaymarkDefault) base.primaryContainer else if (darkTheme) {
-        mix(base.primaryContainer, effectivePrimary, 0.28f + intensity * 0.18f)
+
+    // Palette-derived tonal containers keep navigation, hero and Sleep surfaces
+    // in the same family instead of retaining fixed pink/blue base containers.
+    val primaryContainer = if (darkTheme) {
+        mix(base.surfaceContainerHigh, effectivePrimary, 0.32f + intensity * 0.10f)
     } else {
-        mix(base.primaryContainer, effectivePrimary, 0.08f + intensity * 0.12f)
+        mix(base.surface, effectivePrimary, 0.11f + intensity * 0.07f)
     }
-    val secondaryContainer = if (isDaymarkDefault) base.secondaryContainer else if (darkTheme) {
-        mix(base.secondaryContainer, effectiveSecondary, 0.24f + intensity * 0.16f)
+    val secondaryContainer = if (darkTheme) {
+        mix(base.surfaceContainerHigh, effectiveSecondary, 0.30f + intensity * 0.10f)
     } else {
-        mix(base.secondaryContainer, effectiveSecondary, 0.07f + intensity * 0.10f)
+        mix(base.surface, effectiveSecondary, 0.12f + intensity * 0.07f)
     }
-    fun readableForeground(background: Color): Color =
-        if (background.luminance() > 0.42f) Color(0xFF171629) else Color.White
+    val tertiaryContainer = if (darkTheme) {
+        mix(base.surfaceContainerHigh, accent, 0.25f + intensity * 0.08f)
+    } else {
+        mix(base.surface, accent, 0.12f + intensity * 0.07f)
+    }
+
+    fun readableForeground(background: Color): Color {
+        val dark = Color(0xFF171629)
+        val light = Color.White
+        fun contrast(foreground: Color): Float {
+            val high = maxOf(foreground.luminance(), background.luminance())
+            val low = minOf(foreground.luminance(), background.luminance())
+            return (high + 0.05f) / (low + 0.05f)
+        }
+        return if (contrast(dark) >= contrast(light)) dark else light
+    }
+
     val colors = base.copy(
         primary = effectivePrimary,
-        onPrimary = if (isDaymarkDefault) base.onPrimary else readableForeground(effectivePrimary),
+        onPrimary = readableForeground(effectivePrimary),
         primaryContainer = primaryContainer,
-        onPrimaryContainer = if (isDaymarkDefault) base.onPrimaryContainer else readableForeground(primaryContainer),
+        onPrimaryContainer = readableForeground(primaryContainer),
         secondary = effectiveSecondary,
-        onSecondary = if (isDaymarkDefault) base.onSecondary else readableForeground(effectiveSecondary),
+        onSecondary = readableForeground(effectiveSecondary),
         secondaryContainer = secondaryContainer,
-        onSecondaryContainer = if (isDaymarkDefault) base.onSecondaryContainer else readableForeground(secondaryContainer),
+        onSecondaryContainer = readableForeground(secondaryContainer),
         tertiary = accent,
-        onTertiary = if (isDaymarkDefault) base.onTertiary else readableForeground(accent),
-        onTertiaryContainer = if (isDaymarkDefault) base.onTertiaryContainer
-            else readableForeground(mix(base.tertiaryContainer, accent, 0.25f))
+        onTertiary = readableForeground(accent),
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = readableForeground(tertiaryContainer)
     )
-    val backgroundEnd = when (appearance.mode) {
-        ThemeMode.GRADIENT -> mix(base.background, effectivePrimary, intensity * 0.12f)
-        ThemeMode.DUAL_TONE -> mix(base.background, effectiveSecondary, 0.08f)
-        ThemeMode.AURORA -> mix(base.background, accent, intensity * 0.10f)
-        else -> base.background
+
+    fun gradientBrush(colors: List<Color>): Brush {
+        val (start, finish) = when (appearance.gradientDirection) {
+            ThemeGradientDirection.VERTICAL -> Offset(0f, 0f) to Offset(0f, Float.POSITIVE_INFINITY)
+            ThemeGradientDirection.HORIZONTAL -> Offset(0f, 0f) to Offset(Float.POSITIVE_INFINITY, 0f)
+            ThemeGradientDirection.REVERSE_DIAGONAL ->
+                Offset(Float.POSITIVE_INFINITY, 0f) to Offset(0f, Float.POSITIVE_INFINITY)
+            ThemeGradientDirection.DIAGONAL -> Offset.Zero to Offset.Infinite
+        }
+        return Brush.linearGradient(colors = colors, start = start, end = finish)
     }
-    val gradient = when (appearance.mode) {
-        ThemeMode.GRADIENT -> Brush.linearGradient(listOf(base.background, backgroundEnd, base.background))
-        ThemeMode.DUAL_TONE -> Brush.linearGradient(listOf(base.background, backgroundEnd))
-        ThemeMode.AURORA -> Brush.linearGradient(listOf(
-            base.background,
-            mix(base.background, effectivePrimary, intensity * 0.10f),
-            mix(base.background, accent, intensity * 0.08f)
-        ))
+
+    val canvasBrush = when (appearance.mode) {
+        ThemeMode.GRADIENT -> gradientBrush(
+            listOf(
+                base.background,
+                mix(base.background, effectivePrimary, 0.10f + intensity * 0.13f),
+                mix(base.background, effectiveSecondary, 0.07f + intensity * 0.10f),
+                base.background
+            )
+        )
+        ThemeMode.DUAL_TONE -> gradientBrush(
+            listOf(
+                mix(base.background, effectivePrimary, 0.08f + intensity * 0.10f),
+                mix(base.background, effectiveSecondary, 0.10f + intensity * 0.12f)
+            )
+        )
+        ThemeMode.AURORA -> gradientBrush(
+            listOf(
+                base.background,
+                mix(base.background, effectivePrimary, 0.12f + intensity * 0.15f),
+                mix(base.background, accent, 0.08f + intensity * 0.12f),
+                base.background
+            )
+        )
         else -> Brush.linearGradient(listOf(base.background, base.background))
     }
+    val heroBrush = gradientBrush(
+        listOf(
+            primaryContainer,
+            mix(primaryContainer, secondaryContainer, 0.22f),
+            secondaryContainer
+        )
+    )
+    val gradients = DaymarkGradientSet(canvas = canvasBrush, hero = heroBrush)
+
     val shapes = Shapes(
         extraSmall = RoundedCornerShape(8.dp),
         small = RoundedCornerShape(14.dp),
@@ -234,8 +314,13 @@ fun DaymarkTheme(
         typography = DaymarkTypography,
         shapes = shapes
     ) {
-        Box(Modifier.fillMaxSize().background(gradient)) {
-            content()
+        CompositionLocalProvider(
+            LocalContentColor provides colors.onBackground,
+            LocalDaymarkGradients provides gradients
+        ) {
+            Box(Modifier.fillMaxSize().background(gradients.canvas)) {
+                content()
+            }
         }
     }
 }
