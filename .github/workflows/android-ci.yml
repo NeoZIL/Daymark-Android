@@ -45,13 +45,20 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Run unit tests, assemble both variants and compile UI tests
-        run: |
-          gradle --no-daemon \
-            :app:testDebugUnitTest \
-            :app:assembleDebug \
-            :app:assembleRelease \
-            :app:compileDebugAndroidTestKotlin
+      # Run Room/KSP variant tasks in separate Gradle invocations. Both Android
+      # variants export to the same Room schema directory, so keep processors
+      # sequential rather than scheduling debug/release KSP in one parallel graph.
+      - name: Run unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
+      - name: Assemble debug APK
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Assemble release APK
+        run: gradle --no-daemon :app:assembleRelease
+
+      - name: Compile Android UI regression tests
+        run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
 
       # Emulator boot is noisy and resource-intensive on hosted runners.
       # Run these device-level tests for PRs and explicit manual verification,
