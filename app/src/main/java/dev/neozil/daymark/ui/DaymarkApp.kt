@@ -65,6 +65,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -119,6 +121,7 @@ import dev.neozil.daymark.ui.theme.ThemeAppearance
 import dev.neozil.daymark.ui.theme.ThemeMode
 import dev.neozil.daymark.ui.theme.ThemeGradientDirection
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -197,6 +200,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
     val wellnessStore = remember(context) { WellnessStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val dataMutex = remember { Mutex() }
+    val snackbarHostState = remember { SnackbarHostState() }
     val today = LocalDate.now()
     val todayKey = today.toString()
     var destinationName by rememberSaveable { mutableStateOf(Destination.TODAY.name) }
@@ -273,11 +277,31 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
         }
     }
 
-    fun refreshAfter(change: suspend () -> Unit) {
+    fun refreshAfter(
+        change: suspend () -> Unit,
+        afterCommit: () -> Unit = {}
+    ) {
         scope.launch {
-            dataMutex.withLock {
-                change()
-                refreshAll()
+            var writeCommitted = false
+            try {
+                dataMutex.withLock {
+                    change()
+                    writeCommitted = true
+                    refreshAll()
+                }
+                afterCommit()
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                val message = if (writeCommitted) {
+                    "Saved, but Daymark couldn't refresh the screen. Reopen the app before retrying."
+                } else {
+                    "Daymark couldn't complete that save. Your existing records have been retained; please retry."
+                }
+                snackbarHostState.showSnackbar(
+                    message = message,
+                    actionLabel = "Dismiss",
+                    withDismissAction = true
+                )
             }
         }
     }
@@ -326,10 +350,13 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
         val habit = habits.firstOrNull { it.id == id }
         val before = todayTotals[id] ?: 0
         val after = before + amount
-        if (habit != null && habit.goalEnabled && before < habit.target && after >= habit.target) {
-            appreciation = AppreciationLibrary.entries().random()
-        }
-        refreshAfter { withContext(Dispatchers.IO) { store.addLog(id, todayKey, amount) } }
+        val reachedGoal = habit != null && habit.goalEnabled && before < habit.target && after >= habit.target
+        refreshAfter(
+            change = { withContext(Dispatchers.IO) { store.addLog(id, todayKey, amount) } },
+            afterCommit = {
+                if (reachedGoal) appreciation = AppreciationLibrary.entries().random()
+            }
+        )
     }
     val activeSessions = activitySessions.filter { it.endAt == null }.associateBy { it.habitId }
     val onStartActivitySession: (String, String) -> Unit = { id, type ->
@@ -391,6 +418,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
 
     Scaffold(
         containerColor = Color.Transparent,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             Column(
                 modifier = Modifier.fillMaxWidth()
