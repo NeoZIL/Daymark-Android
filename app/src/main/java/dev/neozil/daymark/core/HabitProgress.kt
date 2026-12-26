@@ -43,6 +43,51 @@ object HabitProgress {
         return streak
     }
 
+    fun currentStreak(
+        habit: HabitRecord,
+        history: List<HabitDaySummary>,
+        today: LocalDate = LocalDate.now()
+    ): Int {
+        if (!habit.goalEnabled || habit.scheduleDays.isEmpty()) return 0
+        val totals = history.associate { it.date to (it.habitTotals[habit.id] ?: 0) }
+        val todayComplete = isComplete(totals[today.toString()] ?: 0, habit.target)
+        var cursor = if (todayComplete || today.dayOfWeek.value in habit.scheduleDays) today else today.minusDays(1)
+        if (!todayComplete && cursor == today) cursor = today.minusDays(1)
+        var streak = 0
+        var guard = 0
+        while (guard++ < 3700) {
+            if (cursor.dayOfWeek.value in habit.scheduleDays) {
+                if (!isComplete(totals[cursor.toString()] ?: 0, habit.target)) break
+                streak++
+            }
+            cursor = cursor.minusDays(1)
+        }
+        return streak
+    }
+
+    fun longestStreak(habit: HabitRecord, history: List<HabitDaySummary>): Int {
+        if (!habit.goalEnabled || habit.scheduleDays.isEmpty()) return 0
+        val first = runCatching { LocalDate.parse(habit.createdOn) }.getOrNull()
+            ?: history.mapNotNull { runCatching { LocalDate.parse(it.date) }.getOrNull() }.minOrNull()
+            ?: return 0
+        val last = history.mapNotNull { runCatching { LocalDate.parse(it.date) }.getOrNull() }.maxOrNull()
+            ?: return 0
+        val totals = history.associate { it.date to (it.habitTotals[habit.id] ?: 0) }
+        var best = 0
+        var run = 0
+        var date = first
+        while (!date.isAfter(last)) {
+            if (date.dayOfWeek.value in habit.scheduleDays) {
+                if (isComplete(totals[date.toString()] ?: 0, habit.target)) {
+                    run++
+                    if (run > best) best = run
+                } else run = 0
+            }
+            date = date.plusDays(1)
+        }
+        return best
+    }
+
     fun longestStreak(habitId: String, target: Int, history: List<HabitDaySummary>): Int {
         val dates = history.asSequence()
             .filter { isComplete(it.habitTotals[habitId] ?: 0, target) }

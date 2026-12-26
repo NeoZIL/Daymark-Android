@@ -47,10 +47,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import dev.neozil.daymark.ui.theme.DaymarkSpacing
+import dev.neozil.daymark.data.ActivitySession
 import dev.neozil.daymark.core.HabitDaySummary
 import dev.neozil.daymark.core.HabitKind
 import dev.neozil.daymark.core.HabitProgress
 import dev.neozil.daymark.core.HabitRecord
+import java.time.Instant
+import java.time.ZoneId
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -60,6 +64,8 @@ fun HabitDetailScreen(
     habit: HabitRecord,
     history: List<HabitDaySummary>,
     todayTotals: Map<String, Int>,
+    activitySessions: List<ActivitySession> = emptyList(),
+    currentTimeMillis: Long = System.currentTimeMillis(),
     onBack: () -> Unit,
     onEdit: (HabitRecord) -> Unit,
     onArchive: (HabitRecord) -> Unit,
@@ -83,14 +89,20 @@ fun HabitDetailScreen(
     }
     val currentTotal = totalsByDate[selectedDateText] ?: 0
     val todayTotal = todayTotals[habit.id] ?: 0
-    val currentStreak = HabitProgress.currentStreak(habit.id, habit.target, history, today)
-    val bestStreak = HabitProgress.longestStreak(habit.id, habit.target, history)
-    val trackedDays = history.count { (it.habitTotals[habit.id] ?: 0) >= habit.target }
+    val streakTarget = if (habit.goalEnabled) habit.target else 1
+    val currentStreak = HabitProgress.currentStreak(habit.id, streakTarget, history, today)
+    val bestStreak = HabitProgress.longestStreak(habit.id, streakTarget, history)
+    val trackedDays = history.count {
+        val amount = it.habitTotals[habit.id] ?: 0
+        if (habit.goalEnabled) amount >= habit.target else amount > 0
+    }
+    val timedSessions = activitySessions.filter { it.habitId == habit.id }
+        .sortedByDescending { it.startAt }
 
     Column(
         modifier = modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = DaymarkSpacing.pageHorizontal)
     ) {
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -155,7 +167,11 @@ fun HabitDetailScreen(
                     Column(Modifier.weight(1f)) {
                         Text(habit.category.uppercase(), style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(habitGoal(habit), style = MaterialTheme.typography.titleMedium)
+                        Text(
+            if (habit.trackingMode == dev.neozil.daymark.core.TrackingMode.SESSION && !habit.goalEnabled)
+                "Freestyle time tracking" else habitGoal(habit),
+            style = MaterialTheme.typography.titleMedium
+        )
                     }
                     if (habit.archived) {
                         Text("Archived", style = MaterialTheme.typography.labelSmall,
@@ -170,38 +186,57 @@ fun HabitDetailScreen(
                     Text(formatHabitValue(todayTotal, habit), style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(6.dp))
-                    Text("of " + habitGoal(habit), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.weight(1f))
-                    Text((HabitProgress.progressRatio(todayTotal, habit.target) * 100).toInt().toString() + "%",
-                        style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                    if (habit.goalEnabled) {
+                        Text("of " + habitGoal(habit), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.weight(1f))
+                        Text((HabitProgress.progressRatio(todayTotal, habit.target) * 100).toInt().toString() + "%",
+                            style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            if (habit.trackingMode == dev.neozil.daymark.core.TrackingMode.SESSION) "FREESTYLE" else "NO TARGET",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
-                Spacer(Modifier.height(10.dp))
-                LinearProgressIndicator(
-                    progress = { HabitProgress.progressRatio(todayTotal, habit.target) },
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                    color = Color(habit.accentColor),
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                )
+                if (habit.goalEnabled) {
+                    Spacer(Modifier.height(10.dp))
+                    LinearProgressIndicator(
+                        progress = { HabitProgress.progressRatio(todayTotal, habit.target) },
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                        color = Color(habit.accentColor),
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                    )
+                }
                 Spacer(Modifier.height(7.dp))
                 Text(
-                    if (HabitProgress.isComplete(todayTotal, habit.target)) "Today's goal reached"
-                    else if (todayTotal > 0) "You're making progress"
-                    else "Ready when you are",
+                    if (habit.goalEnabled) {
+                        if (HabitProgress.isComplete(todayTotal, habit.target)) "Today's goal reached"
+                        else if (todayTotal > 0) "You're making progress"
+                        else "Ready when you are"
+                    } else if (habit.trackingMode == dev.neozil.daymark.core.TrackingMode.SESSION) {
+                        if (todayTotal > 0) "Time tracked today · no target set" else "Freestyle tracking · no daily target"
+                    } else {
+                        if (todayTotal > 0) "Entries recorded" else "Ready when you are"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             DetailMetric("Current streak", currentStreak.toString(), "days", Modifier.weight(1f))
             DetailMetric("Best streak", bestStreak.toString(), "days", Modifier.weight(1f))
-            DetailMetric("Goal days", trackedDays.toString(), "completed", Modifier.weight(1f))
+            DetailMetric(if (habit.goalEnabled) "Goal days" else "Days logged", trackedDays.toString(),
+                if (habit.goalEnabled) "completed" else "active", Modifier.weight(1f))
         }
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(DaymarkSpacing.sectionLarge))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Activity", style = MaterialTheme.typography.titleLarge)
@@ -252,7 +287,8 @@ fun HabitDetailScreen(
                                 Spacer(Modifier.weight(1f).height(38.dp))
                             } else {
                                 val value = totalsByDate[date.toString()] ?: 0
-                                val ratio = HabitProgress.progressRatio(value, habit.target)
+                                val ratio = if (habit.goalEnabled) HabitProgress.progressRatio(value, habit.target)
+                                    else if (value > 0) 1f else 0f
                                 val selected = date == selectedDate
                                 val dayColor = when {
                                     selected -> MaterialTheme.colorScheme.primary
@@ -289,7 +325,7 @@ fun HabitDetailScreen(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             shape = MaterialTheme.shapes.large,
@@ -303,8 +339,12 @@ fun HabitDetailScreen(
                     Column(Modifier.weight(1f)) {
                         Text(formatHabitValue(currentTotal, habit), style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            if (HabitProgress.isComplete(currentTotal, habit.target)) "Goal completed"
-                            else if (currentTotal > 0) "Partially complete" else "No entry recorded",
+                            when {
+                                habit.goalEnabled && HabitProgress.isComplete(currentTotal, habit.target) -> "Goal completed"
+                                !habit.goalEnabled && currentTotal > 0 -> "Time logged · no target"
+                                currentTotal > 0 -> "Partially complete"
+                                else -> "No entry recorded"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -313,6 +353,61 @@ fun HabitDetailScreen(
                         onClick = { showEditEntry = true },
                         enabled = !selectedDate.isAfter(today)
                     ) { Text(if (currentTotal > 0) "Edit entry" else "Add entry") }
+                }
+            }
+        }
+        if (habit.trackingMode == dev.neozil.daymark.core.TrackingMode.SESSION) {
+            Spacer(Modifier.height(DaymarkSpacing.sectionLarge))
+            Text("Timed session history", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Recorded start and stop times, with elapsed duration for each session.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (timedSessions.isEmpty()) {
+                    Text("Your sessions will appear here after you start and save a timer.",
+                        Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    timedSessions.take(12).forEachIndexed { index, session ->
+                        val zone = ZoneId.systemDefault()
+                        val start = Instant.ofEpochMilli(session.startAt).atZone(zone)
+                        val end = session.endAt?.let { Instant.ofEpochMilli(it).atZone(zone) }
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    start.toLocalDate().format(DateTimeFormatter.ofPattern("EEE, d MMM")),
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                Text(
+                                    if (end == null) "In progress"
+                                    else formatSessionDuration(session.durationMillis(currentTimeMillis)),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (end == null) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Text(
+                                start.format(DateTimeFormatter.ofPattern("h:mm a")) + " – " +
+                                    (end?.format(DateTimeFormatter.ofPattern("h:mm a")) ?: "Now"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (index != timedSessions.take(12).lastIndex) {
+                            androidx.compose.material3.HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -395,6 +490,13 @@ private fun EditDayEntryDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+}
+
+private fun formatSessionDuration(durationMillis: Long): String {
+    val minutes = durationMillis.coerceAtLeast(0L) / 60_000L
+    val hours = minutes / 60L
+    val remainder = minutes % 60L
+    return if (hours > 0L) "${hours}h ${remainder}m" else "${remainder}m"
 }
 
 private fun formatHabitValue(value: Int, habit: HabitRecord): String = when (habit.kind) {

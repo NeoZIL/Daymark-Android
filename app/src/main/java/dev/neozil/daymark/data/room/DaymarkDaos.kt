@@ -1,0 +1,135 @@
+package dev.neozil.daymark.data.room
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+
+@Dao
+interface RoomHabitDao {
+    @Query("SELECT * FROM habits ORDER BY sort_order ASC, created_on ASC, id ASC")
+    suspend fun getAll(): List<RoomHabitEntity>
+
+    @Query("SELECT * FROM habits WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): RoomHabitEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(rows: List<RoomHabitEntity>)
+
+    @Query("SELECT COUNT(*) FROM habits")
+    suspend fun count(): Long
+}
+
+@Dao
+interface RoomHabitLogDao {
+    @Query("SELECT * FROM habit_logs ORDER BY log_date ASC, logged_at ASC, id ASC")
+    suspend fun getAll(): List<RoomHabitLogEntity>
+
+    @Query("SELECT * FROM habit_logs WHERE habit_id = :habitId ORDER BY log_date ASC, logged_at ASC, id ASC")
+    suspend fun getForHabit(habitId: String): List<RoomHabitLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(rows: List<RoomHabitLogEntity>)
+
+    @Query("SELECT COUNT(*) FROM habit_logs")
+    suspend fun count(): Long
+}
+
+@Dao
+interface RoomSleepSessionDao {
+    @Query("SELECT * FROM sleep_sessions ORDER BY start_at ASC, id ASC")
+    suspend fun getAll(): List<RoomSleepSessionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(rows: List<RoomSleepSessionEntity>)
+
+    @Query("SELECT COUNT(*) FROM sleep_sessions")
+    suspend fun count(): Long
+
+    @Query("SELECT COUNT(*) FROM sleep_sessions WHERE end_at IS NULL")
+    suspend fun activeCount(): Long
+}
+
+@Dao
+interface RoomActivitySessionDao {
+    @Query("SELECT * FROM activity_sessions ORDER BY start_at ASC, id ASC")
+    suspend fun getAll(): List<RoomActivitySessionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(rows: List<RoomActivitySessionEntity>)
+
+    @Query("SELECT COUNT(*) FROM activity_sessions")
+    suspend fun count(): Long
+
+    @Query("SELECT COUNT(*) FROM activity_sessions WHERE end_at IS NULL")
+    suspend fun activeCount(): Long
+}
+
+@Dao
+interface RoomWellnessDao {
+    @Query("SELECT * FROM wellness_entries ORDER BY log_date ASC, logged_at ASC, id ASC")
+    suspend fun getAll(): List<RoomWellnessEntryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(rows: List<RoomWellnessEntryEntity>)
+
+    @Query("SELECT COUNT(*) FROM wellness_entries")
+    suspend fun count(): Long
+}
+
+@Dao
+interface RoomSavedPaletteDao {
+    @Query("SELECT * FROM saved_palettes ORDER BY name COLLATE NOCASE ASC, id ASC")
+    suspend fun getAll(): List<RoomSavedPaletteEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(rows: List<RoomSavedPaletteEntity>)
+
+    @Query("SELECT COUNT(*) FROM saved_palettes")
+    suspend fun count(): Long
+}
+
+@Dao
+interface RoomOperationReceiptDao {
+    @Query("SELECT * FROM operation_receipts WHERE operation_id = :operationId LIMIT 1")
+    suspend fun get(operationId: String): RoomOperationReceiptEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun record(receipt: RoomOperationReceiptEntity)
+}
+
+@Dao
+interface RoomMigrationMetadataDao {
+    @Query("SELECT value FROM migration_metadata WHERE key = :key LIMIT 1")
+    suspend fun get(key: String): String?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(row: RoomMigrationMetadataEntity)
+
+    @Query("SELECT * FROM migration_metadata ORDER BY key ASC")
+    suspend fun getAll(): List<RoomMigrationMetadataEntity>
+}
+
+@Dao
+interface RoomMigrationIssueDao {
+    @Query("SELECT * FROM migration_issues ORDER BY created_at ASC, id ASC")
+    suspend fun getAll(): List<RoomMigrationIssueEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(rows: List<RoomMigrationIssueEntity>)
+
+    @Query("SELECT COUNT(*) FROM migration_issues")
+    suspend fun count(): Long
+}
+
+@Dao
+interface RoomAppPreferenceDao {
+    @Query("SELECT * FROM app_preferences ORDER BY key ASC")
+    suspend fun getAll(): List<RoomAppPreferenceEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(rows: List<RoomAppPreferenceEntity>)
+
+    @Query("SELECT COUNT(*) FROM app_preferences")
+    suspend fun count(): Long
+}

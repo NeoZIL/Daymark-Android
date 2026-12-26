@@ -4,7 +4,9 @@
 
 Daymark is an Android-first habit and personal-progress tracker built with Kotlin, Jetpack Compose and Material 3. Its design direction draws on multiple independent products—including Habitual, Loop, Asusual, Kadam, Streak and Compose-native trackers—without treating any one app as the base or copying their visual identity.
 
-> **Current status: 0.2.0 — early functional foundation.** Daymark has local SQLite persistence, dated progress logs, check-in/count/amount habit models, quick-add and custom amount logging, undo-last-entry, a live monthly calendar and history-derived starter insights. Habit editing, archive/restore and permanent deletion are the immediate next implementation milestone. Full schedules, duration and avoid habits, notes, reminders, widgets, backup/restore and complete Material 3 Expressive theming are not yet complete. The app is not a production-ready release.
+> **Current status: 0.4.0 — flexible tracking and expressive refinement in development.** Daymark has local SQLite persistence, dated progress logs, check-in/count/amount habit models, quick-add and custom amount logging, undo-last-entry, a live monthly calendar and history-derived starter insights. Habit editing, archive/restore and permanent deletion are the immediate next implementation milestone. Full schedules, duration and avoid habits, notes, reminders, widgets, backup/restore and complete Material 3 Expressive theming are not yet complete. The app is not a production-ready release.
+
+The 0.4 development branch adds reusable timed sessions, optional and scheduled goals, per-habit widget/progress styles, manual calorie and body-weight tracking, refined sleep accounting, richer History/Insights and expressive interactions. CI validation is in progress; this branch is not yet a verified release.
 
 ## Product direction
 
