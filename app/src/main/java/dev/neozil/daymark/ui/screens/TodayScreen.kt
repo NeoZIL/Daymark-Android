@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.neozil.daymark.ui.theme.DaymarkSpacing
 import dev.neozil.daymark.core.*
 import dev.neozil.daymark.data.ActivitySession
 import java.time.Instant
@@ -139,8 +140,8 @@ fun TodayScreen(
         else -> "Wind down"
     }
     val reached = dailyStatus.allReached
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
-        Spacer(Modifier.height(18.dp))
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = DaymarkSpacing.pageHorizontal)) {
+        Spacer(Modifier.height(DaymarkSpacing.pageTop))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(greeting, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -224,7 +225,7 @@ fun TodayScreen(
                 Spacer(Modifier.height(11.dp))
             }
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(DaymarkSpacing.sectionLarge))
         Text("Progress by goal", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         DailyContributionBar(contributions, Modifier.fillMaxWidth())
@@ -250,7 +251,7 @@ fun TodayScreen(
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         SleepTrackerCard(
             sessions = sleepSessions,
             nowMillis = currentTimeMillis,
@@ -274,7 +275,7 @@ fun TodayScreen(
                 onSleepCardCompactChange(compact)
             }
         )
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(DaymarkSpacing.sectionLarge))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Your widgets", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -282,7 +283,7 @@ fun TodayScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(DaymarkSpacing.grid))
         if (habits.isEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -813,7 +814,7 @@ private fun SleepTrackerCard(
                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f))
             }
             if (active != null) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(DaymarkSpacing.grid))
                 Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f), shape = MaterialTheme.shapes.large) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -848,7 +849,7 @@ private fun SleepTrackerCard(
                 },
                 modifier = Modifier.align(Alignment.End)
             ) { Text("Add past sleep") }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(DaymarkSpacing.section))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Naps today", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 Spacer(Modifier.weight(1f))
