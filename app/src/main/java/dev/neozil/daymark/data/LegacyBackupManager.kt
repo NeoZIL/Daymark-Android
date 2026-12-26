@@ -260,7 +260,7 @@ object LegacyBackupManager {
 
     private fun buildSourceFingerprint(snapshots: List<Snapshot>, preferencesHash: String): String {
         val canonical = buildString {
-            snapshots.sortedBy { it.name }.forEach { append(it.name).append(':').append(it.sha256).append('\\n') }
+            snapshots.sortedBy { it.name }.forEach { append(it.name).append(':').append(it.sha256).append('\n') }
             append("preferences:").append(preferencesHash)
         }
         return sha256(canonical.toByteArray(Charsets.UTF_8))
