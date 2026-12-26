@@ -58,12 +58,13 @@ enum class ThemeGradientDirection(val key: String, val title: String) {
     }
 }
 
-data class DaymarkGradientSet(val canvas: Brush, val hero: Brush)
+data class DaymarkGradientSet(val canvas: Brush, val hero: Brush, val successHero: Brush)
 
 val LocalDaymarkGradients = staticCompositionLocalOf {
     DaymarkGradientSet(
         canvas = Brush.linearGradient(listOf(Paper, Paper)),
-        hero = Brush.linearGradient(listOf(Mint, Mint))
+        hero = Brush.linearGradient(listOf(Mint, Mint)),
+        successHero = Brush.linearGradient(listOf(Butter, Butter))
     )
 }
 
@@ -292,14 +293,28 @@ fun DaymarkTheme(
         )
         else -> Brush.linearGradient(listOf(base.background, base.background))
     }
-    val heroBrush = gradientBrush(
-        listOf(
+    val heroStops = when (appearance.mode) {
+        ThemeMode.GRADIENT -> listOf(
             primaryContainer,
-            mix(primaryContainer, secondaryContainer, 0.22f),
+            mix(primaryContainer, secondaryContainer, 0.28f),
             secondaryContainer
         )
+        ThemeMode.DUAL_TONE -> listOf(primaryContainer, secondaryContainer)
+        ThemeMode.AURORA -> listOf(primaryContainer, mix(primaryContainer, tertiaryContainer, 0.48f), secondaryContainer)
+        else -> listOf(primaryContainer, primaryContainer)
+    }
+    val successStops = when (appearance.mode) {
+        ThemeMode.GRADIENT, ThemeMode.DUAL_TONE, ThemeMode.AURORA ->
+            listOf(tertiaryContainer, mix(tertiaryContainer, primaryContainer, 0.24f), primaryContainer)
+        else -> listOf(tertiaryContainer, tertiaryContainer)
+    }
+    val heroBrush = gradientBrush(heroStops)
+    val successHeroBrush = gradientBrush(successStops)
+    val gradients = DaymarkGradientSet(
+        canvas = canvasBrush,
+        hero = heroBrush,
+        successHero = successHeroBrush
     )
-    val gradients = DaymarkGradientSet(canvas = canvasBrush, hero = heroBrush)
 
     val shapes = Shapes(
         extraSmall = RoundedCornerShape(8.dp),
