@@ -498,7 +498,22 @@ private fun HabitProgressCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    HabitProgressIndicator(habit.progressStyle, ratio, complete, Color(habit.accentColor))
+                    if (habit.goalEnabled) {
+                        HabitProgressIndicator(habit.progressStyle, ratio, complete, Color(habit.accentColor))
+                    } else if (habit.trackingMode == TrackingMode.SESSION) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("TIME LOGGED", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val elapsedToday = total.coerceAtLeast(0).toLong() * 60_000L +
+                                (activeSession?.durationMillis() ?: 0L)
+                            Text(
+                                formatElapsedDuration(elapsedToday),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(habit.accentColor)
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.height(if (compact) 7.dp else 13.dp))
                 Column(Modifier.fillMaxWidth().weight(1f)) {
@@ -565,10 +580,12 @@ private fun HabitCardValue(
                 Text(
                     "Started " + Instant.ofEpochMilli(activeSession.startAt)
                         .atZone(ZoneId.systemDefault())
-                        .format(DateTimeFormatter.ofPattern("h:mm a")),
+                        .format(DateTimeFormatter.ofPattern("h:mm a")) +
+                        " · " + formatElapsedDuration(activeSession.durationMillis()) + " elapsed",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         } else {
@@ -1583,6 +1600,13 @@ private fun SleepTimeTile(title: String, value: String, detail: String? = null, 
                 overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+private fun formatElapsedDuration(durationMillis: Long): String {
+    val totalMinutes = durationMillis.coerceAtLeast(0L) / 60_000L
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    return if (hours > 0L) "${hours}h ${minutes}m" else "${minutes}m"
 }
 
 private fun durationLabel(minutes: Long): String {
