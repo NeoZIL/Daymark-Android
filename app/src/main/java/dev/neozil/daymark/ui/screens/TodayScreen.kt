@@ -309,7 +309,8 @@ fun TodayScreen(
         } else {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val cellGap = 12.dp
-                val cellWidth = (maxWidth - cellGap) / 2
+                val containerWidth = maxWidth
+                val cellWidth = (containerWidth - cellGap) / 2
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(cellGap),
@@ -323,7 +324,7 @@ fun TodayScreen(
                             widthUnits == 2 &&
                             habit.widgetRows == 0.5f
                         ) 0.5f else habit.widgetRows.coerceIn(1f, 2f)
-                        val cardWidth = if (widthUnits == 2) maxWidth else cellWidth
+                        val cardWidth = if (widthUnits == 2) containerWidth else cellWidth
                         val cardHeight = cellWidth * heightUnits
                         val total = todayTotals[habit.id] ?: 0
                         HabitProgressCard(
