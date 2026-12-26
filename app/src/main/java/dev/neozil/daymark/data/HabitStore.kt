@@ -103,7 +103,7 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
                     scheduleDays = c.getString(c.getColumnIndexOrThrow("schedule_days"))
                         .split(",").mapNotNull { it.toIntOrNull() }.filter { it in 1..7 }.ifEmpty { (1..7).toList() },
                     widgetLayout = dev.neozil.daymark.core.WidgetLayout.fromKey(c.getString(c.getColumnIndexOrThrow("widget_layout"))),
-                    widgetRows = c.getInt(c.getColumnIndexOrThrow("widget_rows")).coerceIn(1, 2),
+                    widgetRows = c.getFloat(c.getColumnIndexOrThrow("widget_rows")).coerceIn(0.5f, 2f),
                     widgetColumns = c.getInt(c.getColumnIndexOrThrow("widget_columns")).coerceIn(1, 2),
                     progressStyle = dev.neozil.daymark.core.ProgressStyle.fromKey(c.getString(c.getColumnIndexOrThrow("progress_style"))),
                     measurementFrequency = dev.neozil.daymark.core.MeasurementFrequency.fromKey(c.getString(c.getColumnIndexOrThrow("measurement_frequency")))
@@ -133,7 +133,7 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
             put("daily_goal_enabled", if (habit.countsTowardDailyGoal) 1 else 0)
             put("schedule_days", habit.scheduleDays.filter { it in 1..7 }.distinct().sorted().joinToString(",").ifBlank { "1,2,3,4,5,6,7" })
             put("widget_layout", habit.widgetLayout.key)
-            put("widget_rows", habit.widgetRows.coerceIn(1, 2))
+            put("widget_rows", habit.widgetRows.coerceIn(0.5f, 2f))
             put("widget_columns", habit.widgetColumns.coerceIn(1, 2))
             put("progress_style", habit.progressStyle.key)
             put("measurement_frequency", habit.measurementFrequency.key)
