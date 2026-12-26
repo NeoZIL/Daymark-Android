@@ -9,6 +9,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,6 +25,27 @@ class PrimaryNavigationTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("selected-page-$label").fetchSemanticsNode()
+    }
+
+    @Test
+    fun floatingDockCapsuleSitsInsideTransparentFullWidthClearArea() {
+        composeRule.waitForIdle()
+        val clearArea = composeRule.onNodeWithTag("floating-navigation-clear-area")
+            .fetchSemanticsNode().boundsInRoot
+        val capsule = composeRule.onNodeWithTag("floating-navigation-pill")
+            .fetchSemanticsNode().boundsInRoot
+        val selection = composeRule.onNodeWithTag("floating-navigation-selection")
+            .fetchSemanticsNode().boundsInRoot
+
+        // The wrapper occupies the full dock lane, while only the inset capsule
+        // has a painted surface. Selection remains clipped inside that capsule.
+        assertTrue("The transparent clear area must be wider than the capsule", clearArea.width > capsule.width)
+        assertTrue("The capsule must float inside the clear area", capsule.left > clearArea.left)
+        assertTrue("The capsule must float inside the clear area", capsule.right < clearArea.right)
+        assertTrue("The selection pill must remain inside the capsule", selection.left >= capsule.left)
+        assertTrue("The selection pill must remain inside the capsule", selection.right <= capsule.right)
+        assertTrue("The selection pill must remain inside the capsule", selection.top >= capsule.top)
+        assertTrue("The selection pill must remain inside the capsule", selection.bottom <= capsule.bottom)
     }
 
     @Test
