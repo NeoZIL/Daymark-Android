@@ -1523,15 +1523,22 @@ private fun ThemeStudioSection(
     content: @Composable () -> Unit
 ) {
     Column(Modifier.fillMaxWidth().animateContentSize()) {
-        Row(
-            Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            onClick = onToggle,
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            color = Color.Transparent
         ) {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Icon(
-                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                contentDescription = if (expanded) "Collapse $title" else "Expand $title"
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 11.dp, horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Icon(
+                    if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = if (expanded) "Collapse $title" else "Expand $title"
+                )
+            }
         }
         if (expanded) {
             Column(
