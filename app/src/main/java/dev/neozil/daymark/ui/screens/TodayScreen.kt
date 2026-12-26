@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -278,7 +279,8 @@ fun TodayScreen(
                 onWakeTimeGoalChange(wake)
                 onSleepCountsTowardDailyGoalChange(include)
                 onSleepCardCompactChange(compact)
-            }
+            },
+            onDensityChange = onSleepCardCompactChange
         )
         Spacer(Modifier.height(DaymarkSpacing.sectionLarge))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -738,7 +740,8 @@ private fun SleepTrackerCard(
     onEditSession: (SleepSession, Long, Long, SleepKind, (Boolean) -> Unit) -> Unit,
     onAddSession: (Long, Long, SleepKind, (Boolean) -> Unit) -> Unit,
     onDeleteSession: (SleepSession) -> Unit,
-    onSaveSettings: (Int, Int, String, String, Boolean, Boolean) -> Unit
+    onSaveSettings: (Int, Int, String, String, Boolean, Boolean) -> Unit,
+    onDensityChange: (Boolean) -> Unit
 ) {
     val zone = ZoneId.systemDefault()
     var editingSession by remember { mutableStateOf<SleepSession?>(null) }
@@ -804,6 +807,7 @@ private fun SleepTrackerCard(
         shape = if (compactCard) MaterialTheme.shapes.large else MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
         modifier = Modifier.fillMaxWidth().animateContentSize()
+            .testTag("sleep-density-card")
     ) {
         Column(Modifier.padding(if (compactCard) 13.dp else 17.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -835,10 +839,13 @@ private fun SleepTrackerCard(
                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
                     )
                 }
-                IconButton(onClick = {
-                    showSettingsFirst = true
-                    showDetails = true
-                }) {
+                IconButton(
+                    onClick = {
+                        showSettingsFirst = true
+                        showDetails = true
+                    },
+                    modifier = Modifier.testTag("sleep-settings-button")
+                ) {
                     Icon(
                         Icons.Outlined.Settings,
                         contentDescription = "Sleep and rest settings",
@@ -1088,7 +1095,8 @@ private fun SleepTrackerCard(
                 onSaveSettings(hours, naps, bedtime, wake, include, compact)
                 showDetails = false
                 showSettingsFirst = false
-            }
+            },
+            onDensityChange = onDensityChange
         )
     }
 
@@ -1266,7 +1274,8 @@ private fun SleepDetailsSheet(
     onAddPastSleep: () -> Unit,
     onEditSession: (SleepSession) -> Unit,
     onDeleteSession: (SleepSession) -> Unit,
-    onSaveSettings: (Int, Int, String, String, Boolean, Boolean) -> Unit
+    onSaveSettings: (Int, Int, String, String, Boolean, Boolean) -> Unit,
+    onDensityChange: (Boolean) -> Unit
 ) {
     val zone = ZoneId.systemDefault()
     val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
@@ -1321,7 +1330,8 @@ private fun SleepDetailsSheet(
                     wakeTimeGoal = wakeTimeGoal,
                     includeInDailyGoal = includeInDailyGoal,
                     compactCard = compactCard,
-                    onSave = onSaveSettings
+                    onSave = onSaveSettings,
+                    onDensityChange = onDensityChange
                 )
             }
 
@@ -1492,7 +1502,8 @@ private fun SleepDetailsSheet(
                     wakeTimeGoal = wakeTimeGoal,
                     includeInDailyGoal = includeInDailyGoal,
                     compactCard = compactCard,
-                    onSave = onSaveSettings
+                    onSave = onSaveSettings,
+                    onDensityChange = onDensityChange
                 )
             }
             Spacer(Modifier.height(28.dp))
@@ -1508,7 +1519,8 @@ private fun SleepSettingsSection(
     wakeTimeGoal: String,
     includeInDailyGoal: Boolean,
     compactCard: Boolean,
-    onSave: (Int, Int, String, String, Boolean, Boolean) -> Unit
+    onSave: (Int, Int, String, String, Boolean, Boolean) -> Unit,
+    onDensityChange: (Boolean) -> Unit
 ) {
     var goal by remember(goalHours) { mutableStateOf(goalHours.toFloat()) }
     var napGoal by remember(napGoalMinutes) { mutableStateOf(napGoalMinutes.toFloat()) }
@@ -1563,8 +1575,13 @@ private fun SleepSettingsSection(
                 listOf(true, false).forEach { compactOption ->
                     val selected = compact == compactOption
                     Card(
-                        onClick = { compact = compactOption },
-                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            compact = compactOption
+                            onDensityChange(compactOption)
+                        },
+                        modifier = Modifier.weight(1f).testTag(
+                            if (compactOption) "sleep-density-compact" else "sleep-density-comfortable"
+                        ),
                         shape = MaterialTheme.shapes.large,
                         colors = CardDefaults.cardColors(
                             containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
@@ -1606,6 +1623,17 @@ private fun SleepSettingsSection(
                     }
                 }
             }
+            Text(
+                "Applied immediately: " + if (compact) "Compact" else "Comfortable",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("sleep-density-current")
+            )
+            Text(
+                "Density changes take effect right away. Save settings stores goals and time targets.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             validationError?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
