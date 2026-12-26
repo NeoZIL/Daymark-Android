@@ -22,6 +22,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.DeviceThermostat
+import androidx.compose.material.icons.outlined.Medication
+import androidx.compose.material.icons.outlined.MonitorWeight
+import androidx.compose.material.icons.outlined.GpsFixed
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Fastfood
@@ -937,7 +943,14 @@ private fun LegendDot(color: Color, label: String) {
 }
 
 fun habitIcon(key: String): ImageVector = when (key) {
+    "check" -> Icons.Outlined.CheckCircle
+    "star" -> Icons.Outlined.StarOutline
+    "flag" -> Icons.Outlined.Flag
+    "target" -> Icons.Outlined.GpsFixed
     "heart", "pulse" -> Icons.Outlined.FavoriteBorder
+    "scale" -> Icons.Outlined.MonitorWeight
+    "pill" -> Icons.Outlined.Medication
+    "thermometer" -> Icons.Outlined.DeviceThermostat
     "brain" -> Icons.Outlined.Psychology
     "eye" -> Icons.Outlined.Visibility
     "droplet", "water" -> Icons.Outlined.WaterDrop
