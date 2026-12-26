@@ -49,11 +49,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.neozil.daymark.ui.theme.DaymarkSpacing
 import dev.neozil.daymark.core.HabitDaySummary
-import dev.neozil.daymark.ui.theme.DaymarkSpacing
 import dev.neozil.daymark.core.HabitKind
-import dev.neozil.daymark.ui.theme.DaymarkSpacing
 import dev.neozil.daymark.core.HabitProgress
-import dev.neozil.daymark.ui.theme.DaymarkSpacing
 import dev.neozil.daymark.core.HabitRecord
 import java.time.LocalDate
 import java.time.YearMonth
