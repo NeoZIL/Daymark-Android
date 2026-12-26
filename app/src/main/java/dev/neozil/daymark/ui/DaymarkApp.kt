@@ -682,7 +682,7 @@ private fun HabitEditorDialog(
     var countsTowardDailyGoal by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.countsTowardDailyGoal ?: true) }
     var scheduleDays by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.scheduleDays?.toSet() ?: (1..7).toSet()) }
     var widgetLayout by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.widgetLayout ?: WidgetLayout.EXPRESSIVE) }
-    var widgetRows by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.widgetRows ?: 1) }
+    var widgetRows by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.widgetRows ?: 1f) }
     var widgetColumns by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.widgetColumns ?: 1) }
     var progressStyle by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.progressStyle ?: ProgressStyle.DOTTED_RING) }
     var measurementFrequency by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.measurementFrequency ?: MeasurementFrequency.DAILY) }
