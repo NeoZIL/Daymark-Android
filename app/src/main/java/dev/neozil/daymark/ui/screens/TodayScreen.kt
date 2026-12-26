@@ -51,6 +51,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.roundToInt
 
 @Composable
 fun TodayScreen(
@@ -272,7 +273,7 @@ fun TodayScreen(
                         shape = CircleShape
                     ) {
                         Text(
-                            "${contribution.title} ${(contribution.progress.coerceIn(0f, 1f) * 100f).let { kotlin.math.roundToInt(it) }}%",
+                            "${contribution.title} ${(contribution.progress.coerceIn(0f, 1f) * 100f).let { it.roundToInt() }}%",
                             Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface
