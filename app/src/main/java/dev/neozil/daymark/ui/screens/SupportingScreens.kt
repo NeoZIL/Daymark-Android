@@ -1711,7 +1711,7 @@ fun SettingsScreen(
             )
         }
         Spacer(Modifier.height(DaymarkSpacing.grid))
-        Text("Daymark · 0.4.0", style = MaterialTheme.typography.labelMedium,
+        Text("Daymark · 0.4.2 dev", style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(DaymarkSpacing.pageTop))
     }
