@@ -775,6 +775,13 @@ private fun SleepTrackerCard(
                         Instant.ofEpochMilli(it).atZone(zone).toLocalDate()
                             .format(DateTimeFormatter.ofPattern("d MMM"))
                     } ?: "No wake time saved",
+                    sleepValue = firstNightSession?.let {
+                        Instant.ofEpochMilli(it.startAt).atZone(zone).format(timeFormat)
+                    } ?: "—",
+                    sleepDetail = firstNightSession?.let {
+                        Instant.ofEpochMilli(it.startAt).atZone(zone).toLocalDate()
+                            .format(DateTimeFormatter.ofPattern("d MMM"))
+                    } ?: "No sleep start saved",
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -1128,6 +1135,8 @@ private fun SleepSettingsDialog(
 private fun SleepWakeSummaryTile(
     wakeValue: String,
     wakeDetail: String,
+    sleepValue: String,
+    sleepDetail: String,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -1135,15 +1144,31 @@ private fun SleepWakeSummaryTile(
         shape = MaterialTheme.shapes.large,
         modifier = modifier
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Text("Wake-up", style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(2.dp))
-            Text(wakeValue, style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(wakeDetail, style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Wake-up", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Spacer(Modifier.height(2.dp))
+                Text(wakeValue, style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(wakeDetail, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Slept yesterday", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Text(sleepValue, style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sleepDetail, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
