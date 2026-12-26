@@ -12,6 +12,8 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -321,21 +323,49 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     tonalElevation = 3.dp
                 ) {
-                    NavigationBar(
-                        modifier = Modifier.height(64.dp).animateContentSize(),
-                        containerColor = Color.Transparent,
-                        windowInsets = WindowInsets(0, 0, 0, 0)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(64.dp)
+                            .padding(horizontal = 5.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Destination.entries.filter { it.visible }.forEach { item ->
-                            NavigationBarItem(
-                                selected = if (current == Destination.HABIT_DETAIL) item.name == previousDestinationName else current == item,
-                                onClick = { destinationName = item.name },
-                                icon = {
-                                    Icon(item.icon, contentDescription = item.label,
-                                        modifier = Modifier.animateContentSize())
-                                },
-                                label = { Text(item.label) }
-                            )
+                            val selected = if (current == Destination.HABIT_DETAIL) {
+                                item.name == previousDestinationName
+                            } else current == item
+                            Column(
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .clickable { destinationName = item.name }
+                                    .padding(vertical = 3.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Surface(
+                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    shape = CircleShape
+                                ) {
+                                    androidx.compose.foundation.layout.Box(
+                                        modifier = Modifier.width(54.dp).height(31.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            item.icon,
+                                            contentDescription = item.label,
+                                            tint = if (selected) MaterialTheme.colorScheme.onPrimary
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    item.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }

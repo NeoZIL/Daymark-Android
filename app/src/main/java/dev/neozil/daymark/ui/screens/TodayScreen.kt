@@ -136,7 +136,7 @@ fun TodayScreen(
     val widgetPagerState = rememberPagerState(pageCount = { habits.size })
     val selectedWidgetRows = habits.getOrNull(widgetPagerState.currentPage)?.widgetRows ?: 1
     val widgetPagerHeight by animateDpAsState(
-        targetValue = if (selectedWidgetRows == 1) 154.dp else 190.dp,
+        targetValue = if (selectedWidgetRows == 1) 154.dp else 236.dp,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = 300f),
         label = "habit-card-height"
     )
@@ -207,9 +207,16 @@ fun TodayScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     when {
-                        habits.isEmpty() -> "Add your first goal to get started."
-                        dailyStatus.eligibleCount == 0 -> "No daily goals scheduled for today."
-                        else -> completed.toString() + " of " + dailyGoals.size + " goals completed today"
+                        dailyStatus.eligibleCount == 0 && habits.isEmpty() ->
+                            "Add your first goal to get started."
+                        dailyStatus.eligibleCount == 0 ->
+                            "No daily goals scheduled for today."
+                        habits.isEmpty() ->
+                            "Sleep & rest is your active daily goal today."
+                        dailyGoals.isEmpty() ->
+                            "Sleep & rest is the only goal scheduled today."
+                        else ->
+                            completed.toString() + " of " + dailyStatus.eligibleCount + " goals completed today"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (reached) MaterialTheme.colorScheme.onTertiaryContainer
@@ -437,6 +444,8 @@ private fun GoalRing(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun HabitProgressCard(
     habit: HabitRecord,
     total: Int,
@@ -453,13 +462,15 @@ private fun HabitProgressCard(
     val compact = habit.widgetRows.coerceIn(1, 2) == 1
     val complete = habit.goalEnabled && HabitProgress.isComplete(total, habit.target)
     val ratio = if (habit.goalEnabled) HabitProgress.progressRatio(total, habit.target) else 0f
+    val twoColumns = habit.widgetColumns.coerceIn(1, 2) == 2
     val shape = when (habit.widgetLayout) {
         WidgetLayout.EXPRESSIVE -> MaterialTheme.shapes.extraLarge
         WidgetLayout.COMPACT -> MaterialTheme.shapes.large
         WidgetLayout.MINIMAL -> MaterialTheme.shapes.medium
     }
-    val cardPadding = if (compact) 9.dp else 13.dp
-    val iconSize = if (compact) 38.dp else 46.dp
+    val cardPadding = if (compact) 9.dp else 15.dp
+    val iconSize = if (compact) 38.dp else 48.dp
+
     Card(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -476,11 +487,14 @@ private fun HabitProgressCard(
                     modifier = Modifier.size(iconSize)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(iconFor(habit.iconKey), null, tint = Color(habit.accentColor),
-                            modifier = Modifier.size(if (compact) 21.dp else 24.dp))
+                        Icon(
+                            iconFor(habit.iconKey), null,
+                            tint = Color(habit.accentColor),
+                            modifier = Modifier.size(if (compact) 21.dp else 25.dp)
+                        )
                     }
                 }
-                Spacer(Modifier.width(9.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(habit.title, style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -491,28 +505,88 @@ private fun HabitProgressCard(
                 HabitProgressIndicator(habit.progressStyle, ratio, complete, Color(habit.accentColor))
             }
 
-            if (habit.widgetColumns.coerceIn(1, 2) == 2) {
-                Spacer(Modifier.height(if (compact) 5.dp else 9.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    HabitCardValue(habit, total, activeSession, onUndo, Modifier.weight(1f), compact)
+            if (compact) {
+                Spacer(Modifier.height(5.dp))
+                if (twoColumns) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        HabitCardValue(habit, total, activeSession, onUndo, Modifier.weight(1f), true)
+                        HabitCardAction(
+                            habit, complete, activeSession, onAdd, onCustom, onStartSession, onStopSession,
+                            Modifier.weight(1f), true
+                        )
+                    }
+                } else {
+                    HabitCardValue(habit, total, activeSession, onUndo, Modifier.fillMaxWidth(), true)
+                    Spacer(Modifier.height(4.dp))
                     HabitCardAction(
                         habit, complete, activeSession, onAdd, onCustom, onStartSession, onStopSession,
-                        Modifier.weight(1f), compact
+                        Modifier.fillMaxWidth(), true
                     )
                 }
             } else {
-                Spacer(Modifier.height(if (compact) 4.dp else 9.dp))
-                HabitCardValue(habit, total, activeSession, onUndo, Modifier.fillMaxWidth(), compact)
-                Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
-                HabitCardAction(
-                    habit, complete, activeSession, onAdd, onCustom, onStartSession, onStopSession,
-                    Modifier.fillMaxWidth(), compact
-                )
+                Spacer(Modifier.height(12.dp))
+                if (twoColumns) {
+                    Row(
+                        Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            HabitCardValue(habit, total, activeSession, onUndo, Modifier.fillMaxWidth(), false)
+                            HabitCardProgressBar(habit, ratio, Modifier.fillMaxWidth())
+                        }
+                        HabitCardAction(
+                            habit, complete, activeSession, onAdd, onCustom, onStartSession, onStopSession,
+                            Modifier.weight(1f), false
+                        )
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth().weight(1f)) {
+                        HabitCardValue(habit, total, activeSession, onUndo, Modifier.fillMaxWidth(), false)
+                        Spacer(Modifier.height(12.dp))
+                        HabitCardProgressBar(habit, ratio, Modifier.fillMaxWidth())
+                        Spacer(Modifier.weight(1f))
+                        HabitCardAction(
+                            habit, complete, activeSession, onAdd, onCustom, onStartSession, onStopSession,
+                            Modifier.fillMaxWidth(), false
+                        )
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun HabitCardProgressBar(
+    habit: HabitRecord,
+    ratio: Float,
+    modifier: Modifier = Modifier
+) {
+    if (habit.goalEnabled) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Daily progress", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                Text("${(ratio.coerceIn(0f, 1f) * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(habit.accentColor))
+            }
+            LinearProgressIndicator(
+                progress = { ratio.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(6.dp),
+                color = Color(habit.accentColor),
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            )
         }
     }
 }
@@ -683,10 +757,12 @@ private fun SleepTrackerCard(
             SleepTracking.nightMinutesForWakeDate(it, today, zone, nowMillis) > 0L
     }
     val wakeSession = nightSessions.maxByOrNull { it.endAt ?: 0L }
-    val yesterdayNightSessions = sessions.filter { it.kind == SleepKind.NIGHT_SLEEP && it.endAt != null && SleepTracking.sessionDate(it, zone) == yesterday }
-    val yesterdaySleepMinutes = yesterdayNightSessions.sumOf { SleepTracking.durationMinutes(it, nowMillis) }
-    val yesterdayWakeSession = yesterdayNightSessions.maxByOrNull { it.endAt ?: 0L }
-    val yesterdayStartSession = yesterdayNightSessions.minByOrNull { it.startAt }
+    val yesterdaySessions = sessions.filter {
+        it.endAt != null && SleepTracking.sessionDate(it, zone) == yesterday
+    }
+    val yesterdaySleepMinutes = yesterdaySessions.sumOf { SleepTracking.durationMinutes(it, nowMillis) }
+    val yesterdayStartSession = yesterdaySessions.minByOrNull { it.startAt }
+    val yesterdayEndSession = yesterdaySessions.maxByOrNull { it.endAt ?: 0L }
     val firstNightSession = nightSessions.minByOrNull { it.startAt }
     val lastNightMinutes = nightSessionsTouchingToday.sumOf {
         SleepTracking.nightMinutesForWakeDate(it, today, zone, nowMillis)
@@ -746,12 +822,16 @@ private fun SleepTrackerCard(
                 )
             }
             Text(
-                "Yesterday: " + if (yesterdayNightSessions.isEmpty()) "No saved sleep"
+                "Yesterday: " + if (yesterdaySessions.isEmpty()) "No saved sleep"
                 else durationLabel(yesterdaySleepMinutes) + " · " +
                     (yesterdayStartSession?.let { Instant.ofEpochMilli(it.startAt).atZone(zone).format(timeFormat) }
-                        ?: "bedtime not saved"),
+                        ?: "start not saved") + " – " +
+                    (yesterdayEndSession?.endAt?.let { Instant.ofEpochMilli(it).atZone(zone).format(timeFormat) }
+                        ?: "end not saved"),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f)
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             if (goalHours > 0) {
                 Spacer(Modifier.height(13.dp))
