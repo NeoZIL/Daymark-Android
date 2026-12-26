@@ -1,5 +1,6 @@
 package dev.neozil.daymark.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -134,6 +135,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -430,9 +432,9 @@ fun InsightsScreen(
     calorieEntries: List<WellnessEntry> = emptyList(),
     weightEntries: List<WellnessEntry> = emptyList(),
     calorieGoalKcal: Int = 0,
-    weightFrequency: MeasurementFrequency = MeasurementFrequency.DAILY,
+    weightRangeDays: Int = 30,
     onCalorieGoalChange: (Int) -> Unit = {},
-    onWeightFrequencyChange: (MeasurementFrequency) -> Unit = {},
+    onWeightRangeChange: (Int) -> Unit = {},
     onAddCalories: (Double, String) -> Unit = { _, _ -> },
     onAddWeight: (Double, String) -> Unit = { _, _ -> },
     sleepSessions: List<SleepSession> = emptyList(),
@@ -702,90 +704,384 @@ fun InsightsScreen(
         }
         Spacer(Modifier.height(DaymarkSpacing.section))
         val todayCalories = calorieEntries.filter { it.date == today.toString() }.sumOf { it.value }
+        val sevenDayCalories = (6 downTo 0).map { offset ->
+            val date = today.minusDays(offset.toLong())
+            date to calorieEntries.filter { it.date == date.toString() }.sumOf { it.value }
+        }
+        val calorieRecent = calorieEntries.take(6)
         val latestWeight = weightEntries.firstOrNull()
-        val weightLast7 = weightEntries.filter { entry ->
-            runCatching { LocalDate.parse(entry.date).isAfter(today.minusDays(7)) || LocalDate.parse(entry.date) == today }.getOrDefault(false)
+        val weightDateStart = today.minusDays((weightRangeDays - 1).toLong())
+        val weightInRange = weightEntries.filter { entry ->
+            runCatching {
+                val date = LocalDate.parse(entry.date)
+                !date.isBefore(weightDateStart) && !date.isAfter(today)
+            }.getOrDefault(false)
+        }.sortedByDescending { it.date }
+        val weightUnit = latestWeight?.unit ?: "kg"
+        fun weightInDisplayUnit(entry: WellnessEntry): Double = when {
+            entry.unit == weightUnit -> entry.value
+            entry.unit == "lb" && weightUnit == "kg" -> entry.value * 0.45359237
+            entry.unit == "kg" && weightUnit == "lb" -> entry.value * 2.20462262
+            else -> entry.value
         }
-        val weightLast30 = weightEntries.filter { entry ->
-            runCatching { LocalDate.parse(entry.date).isAfter(today.minusDays(30)) || LocalDate.parse(entry.date) == today }.getOrDefault(false)
-        }
-        fun weightSummary(entries: List<WellnessEntry>): String {
-            if (entries.isEmpty()) return "No measurements yet"
-            val commonUnit = entries.groupBy { it.unit }.maxByOrNull { it.value.size }?.key ?: entries.first().unit
-            val values = entries.filter { it.unit == commonUnit }.map { it.value }
-            return values.size.toString() + " entries · avg " +
-                "%.1f".format(java.util.Locale.US, values.average()) + " " + commonUnit
-        }
+        fun formatWeight(value: Double): String =
+            "%.1f %s".format(java.util.Locale.US, value, weightUnit)
+        fun formatDate(date: String): String =
+            runCatching { LocalDate.parse(date).format(DateTimeFormatter.ofPattern("EEE, d MMM")) }
+                .getOrDefault(date)
+
         if (showCalories) {
+            val calorieMaximum = maxOf(
+                calorieGoalKcal.toDouble(),
+                sevenDayCalories.maxOfOrNull { it.second } ?: 0.0,
+                1.0
+            )
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()
+                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Calories", style = MaterialTheme.typography.titleLarge)
-                    Text(if (todayCalories == 0.0) "—" else todayCalories.toInt().toString() + " kcal",
-                        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    if (calorieGoalKcal > 0) {
-                        Text(todayCalories.toInt().toString() + " / " + calorieGoalKcal + " kcal",
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        LinearProgressIndicator(
-                            progress = { (todayCalories / calorieGoalKcal).toFloat().coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(7.dp)
-                        )
-                    } else {
-                        Text("No daily target set", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { calorieGoalText = calorieGoalKcal.toString(); showCalorieGoalDialog = true }) {
-                            Text(if (calorieGoalKcal == 0) "Set target" else "Edit target")
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.Fastfood, null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
                         }
-                        TextButton(onClick = { onCalorieGoalChange(0) }, enabled = calorieGoalKcal > 0) {
-                            Text("Disable target")
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Calories", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text("Daily food intake", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         TextButton(onClick = { wellnessValue = ""; wellnessNote = ""; showCaloriesDialog = true }) {
-                            Text("Add calories")
+                            Text("Add entry")
                         }
                     }
-                    if (calorieEntries.isNotEmpty()) {
-                        Text("Recent food entries", style = MaterialTheme.typography.labelLarge)
-                        calorieEntries.take(3).forEach { entry ->
-                            Row {
-                                Text(entry.note.ifBlank { "Food entry" }, modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodySmall)
-                                Text(entry.value.toInt().toString() + " kcal",
-                                    style = MaterialTheme.typography.labelMedium)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Today · " + today.format(DateTimeFormatter.ofPattern("d MMM")),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (todayCalories == 0.0) "—" else "%,d".format(java.util.Locale.US, todayCalories.toInt()) + " kcal",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (calorieGoalKcal > 0) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("Daily target", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("%,d kcal".format(java.util.Locale.US, calorieGoalKcal),
+                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             }
+                        } else {
+                            Text("No target set", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (calorieGoalKcal > 0) {
+                        LinearProgressIndicator(
+                            progress = { (todayCalories / calorieGoalKcal).toFloat().coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(8.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (todayCalories >= calorieGoalKcal) "Daily target reached"
+                                else "%,d kcal remaining".format(java.util.Locale.US,
+                                    (calorieGoalKcal - todayCalories).coerceAtLeast(0.0).toInt()),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { calorieGoalText = calorieGoalKcal.toString(); showCalorieGoalDialog = true }) {
+                                Text("Edit target")
+                            }
+                            TextButton(onClick = { onCalorieGoalChange(0) }) { Text("Disable") }
+                        }
+                    } else {
+                        TextButton(onClick = { calorieGoalText = ""; showCalorieGoalDialog = true }) {
+                            Text("Set daily target")
+                        }
+                    }
+
+                    Text("Last 7 days", style = MaterialTheme.typography.titleSmall)
+                    Row(
+                        Modifier.fillMaxWidth().height(100.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        sevenDayCalories.forEach { (date, value) ->
+                            Column(
+                                Modifier.weight(1f).fillMaxHeight(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom
+                            ) {
+                                Text(
+                                    if (value == 0.0) "—" else (value / 1000.0).let {
+                                        if (it >= 1.0) "%.1fk".format(java.util.Locale.US, it)
+                                        else value.toInt().toString()
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Box(
+                                    Modifier.width(20.dp).height(56.dp),
+                                    contentAlignment = Alignment.BottomCenter
+                                ) {
+                                    Box(
+                                        Modifier.fillMaxWidth()
+                                            .height(if (value <= 0.0) 3.dp else (value / calorieMaximum * 56.0).toFloat().coerceIn(5f, 56f).dp)
+                                            .background(
+                                                if (date == today) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.primaryContainer,
+                                                MaterialTheme.shapes.small
+                                            )
+                                    )
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    date.format(DateTimeFormatter.ofPattern("EEEEE")),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    Text("Recent entries", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    if (calorieRecent.isEmpty()) {
+                        Text("Your dated food entries will appear here.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh,
+                                MaterialTheme.shapes.small).padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("DATE", Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("MEAL / ENTRY", Modifier.weight(1.5f), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("KCAL", Modifier.weight(0.7f), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                        }
+                        calorieRecent.forEach { entry ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(formatDate(entry.date), Modifier.weight(0.9f),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(entry.note.ifBlank { "Food entry" }, Modifier.weight(1.5f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text("%,d".format(java.util.Locale.US, entry.value.toInt()),
+                                    Modifier.weight(0.7f), style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                         }
                     }
                 }
             }
             Spacer(Modifier.height(DaymarkSpacing.grid))
         }
+
         if (showWeight) {
+            val chronologicalWeight = weightInRange.asReversed()
+            val weightValues = chronologicalWeight.map(::weightInDisplayUnit)
+            val minWeight = weightValues.minOrNull() ?: 0.0
+            val maxWeight = weightValues.maxOrNull() ?: 0.0
+            val weightSpread = (maxWeight - minWeight).coerceAtLeast(0.25)
+            val previousWeight = weightEntries.drop(1).firstOrNull { it.unit == latestWeight?.unit }
+            val latestChange = if (latestWeight != null && previousWeight != null) {
+                weightInDisplayUnit(latestWeight) - weightInDisplayUnit(previousWeight)
+            } else null
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()
+                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Weight", style = MaterialTheme.typography.titleLarge)
-                    Text(latestWeight?.let { "%.1f %s".format(java.util.Locale.US, it.value, it.unit) } ?: "No measurement yet",
-                        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text("Recording frequency", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        MeasurementFrequency.entries.forEach { frequency ->
-                            FilterChip(selected = weightFrequency == frequency,
-                                onClick = { onWeightFrequencyChange(frequency) },
-                                label = { Text(frequency.name.lowercase().replaceFirstChar { it.uppercase() }) })
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.MonitorWeight, null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Weight", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text("Dated body measurements", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { wellnessValue = ""; showWeightDialog = true }) {
+                            Text("Record")
                         }
                     }
-                    Text("Weekly · " + weightSummary(weightLast7), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Monthly · " + weightSummary(weightLast30), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { wellnessValue = ""; showWeightDialog = true }) {
-                        Text("Record weight")
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                latestWeight?.let { formatDate(it.date) } ?: "No measurement yet",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                latestWeight?.let { formatWeight(weightInDisplayUnit(it)) } ?: "—",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Since previous", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                latestChange?.let {
+                                    val sign = if (it > 0.0001) "+" else if (it < -0.0001) "−" else ""
+                                    sign + formatWeight(kotlin.math.abs(it))
+                                } ?: "Baseline",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = when {
+                                    latestChange == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    latestChange > 0.0001 -> MaterialTheme.colorScheme.tertiary
+                                    latestChange < -0.0001 -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                },
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
+                    Text("History range", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        listOf(7, 30, 90).forEach { days ->
+                            FilterChip(
+                                selected = weightRangeDays == days,
+                                onClick = { onWeightRangeChange(days) },
+                                label = { Text("$days days") }
+                            )
+                        }
+                    }
+                    Text(
+                        "Showing measurements from " + weightDateStart.format(DateTimeFormatter.ofPattern("d MMM")) +
+                            " to " + today.format(DateTimeFormatter.ofPattern("d MMM yyyy")) +
+                            ". This changes the view only, not how often you record.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (weightValues.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Trend", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                formatWeight(minWeight) + " – " + formatWeight(maxWeight),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Canvas(Modifier.fillMaxWidth().height(88.dp)) {
+                            val points = weightValues.mapIndexed { index, value ->
+                                val x = if (weightValues.size <= 1) size.width / 2f
+                                    else size.width * index / (weightValues.size - 1).toFloat()
+                                val normalized = ((value - minWeight) / weightSpread).toFloat().coerceIn(0f, 1f)
+                                val y = size.height * (0.88f - normalized * 0.72f)
+                                androidx.compose.ui.geometry.Offset(x, y)
+                            }
+                            points.zipWithNext().forEach { (from, to) ->
+                                drawLine(
+                                    color = MaterialTheme.colorScheme.primary,
+                                    start = from,
+                                    end = to,
+                                    strokeWidth = 3.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                            points.forEach { point ->
+                                drawCircle(MaterialTheme.colorScheme.primary, radius = 5.dp.toPx(), center = point)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(chronologicalWeight.first().date.let(::formatDate),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.weight(1f))
+                            Text(chronologicalWeight.last().date.let(::formatDate),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("Dated measurements", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Row(
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh,
+                                MaterialTheme.shapes.small).padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("DATE", Modifier.weight(1.1f), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("WEIGHT", Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("CHANGE", Modifier.weight(0.8f), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                        }
+                        weightInRange.take(8).forEachIndexed { index, entry ->
+                            val prior = weightInRange.getOrNull(index + 1)
+                            val delta = prior?.let { weightInDisplayUnit(entry) - weightInDisplayUnit(it) }
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(formatDate(entry.date), Modifier.weight(1.1f),
+                                    style = MaterialTheme.typography.bodySmall)
+                                Text(formatWeight(weightInDisplayUnit(entry)), Modifier.weight(0.9f),
+                                    style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    delta?.let {
+                                        val sign = if (it > 0.0001) "+" else if (it < -0.0001) "−" else ""
+                                        sign + "%.1f".format(java.util.Locale.US, kotlin.math.abs(it))
+                                    } ?: "—",
+                                    Modifier.weight(0.8f),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = when {
+                                        delta == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        delta > 0.0001 -> MaterialTheme.colorScheme.tertiary
+                                        delta < -0.0001 -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.End
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        }
+                    } else {
+                        Text(
+                            "No measurements in this range yet. Record your first weight to establish a dated baseline.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        "One reading is kept per date. Recording again today updates today's measurement.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
