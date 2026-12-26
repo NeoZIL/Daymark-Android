@@ -1,8 +1,8 @@
 # Daymark product blueprint — multi-reference specification
 
-**Revision:** 1.3  
+**Revision:** 1.4  
 **Research date:** 26 December 2026  
-**Status:** Product requirements and the 0.4.1 interaction refinement are approved; implementation is planned on a separate branch and has not started.
+**Status:** Product requirements are established. The 0.4.2 daily-use reliability, colour-picker and touch-feedback refinement is specified in a separate planning blueprint and awaits user approval before implementation.
 
 Daymark is an original Android habit and personal-progress product. No single reference app is the base. The uploaded videos, Habitual, Loop, Asusual, Kadam, Streak, Tsuzuku and Habitized are independent references for selected interactions, feature behaviours and design patterns.
 
@@ -366,3 +366,17 @@ This addendum resolves the previous swipe wording:
 - Habit card geometry, Expressive/Compact/Minimal presentation and progress display remain independent choices.
 - Sleep Compact/Comfortable is a persisted, meaningful density preference with a live preview. Existing preference values remain compatible.
 - The 0.4.1 work is approved planning scope; no item is considered implemented or verified until the required tests, builds and device checks pass.
+
+
+## 0.4.2 daily-use reliability and personal colour refinement
+
+The complete source audit, current database inventory, legacy migration procedure, durable-write contract, backup/restore format, failure handling, Settings interaction correction, RGB/HSV/HEX/Alpha colour-picker specification, acceptance tests and implementation gates are defined in [Implementation Blueprint 0.4.2](IMPLEMENTATION_BLUEPRINT_0.4.2.md).
+
+This addendum makes the following product requirements explicit:
+- Room is the canonical source of truth for all structured user records. Existing SQLite files are legacy data sources that must be imported safely, not discarded.
+- Habit logs, sleep sessions, activity sessions and wellness entries must be committed through observable repository results. Multi-table actions must be atomic and retry-safe.
+- A complete versioned user export and verified restore are required before database migration or destructive changes.
+- Backups include user records, appearance/preferences and named custom palettes. A backup is reported successful only after it is fully written and verified.
+- Settings section-header feedback must be bounded by the intended rounded shape.
+- Custom palette editing supports synchronized RGB, HSV, HEX and alpha inputs with a real-time preview.
+- No 0.4.2 application implementation begins until the dedicated blueprint is approved.
