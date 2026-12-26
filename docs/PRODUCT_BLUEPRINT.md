@@ -1,8 +1,8 @@
 # Daymark product blueprint — multi-reference specification
 
-**Revision:** 1.1  
-**Research date:** 25 December 2026  
-**Status:** Updated with the expressive Today dashboard and timestamped Sleep & Rest module; staged implementation continues.
+**Revision:** 1.2  
+**Research date:** 26 December 2026  
+**Status:** Updated with responsive dashboard tiles, coordinated visual design, and expanded Sleep & Rest interactions; staged implementation continues.
 
 Daymark is an original Android habit and personal-progress product. No single reference app is the base. The uploaded videos, Habitual, Loop, Asusual, Kadam, Streak, Tsuzuku and Habitized are independent references for selected interactions, feature behaviours and design patterns.
 
@@ -23,8 +23,16 @@ Daymark is an original Android habit and personal-progress product. No single re
 - Date header and a day/week/grid view selector.
 - Large, animated dotted daily-completion indicator with a distinct 100% “Daily goal reached” state.
 - A “Today’s Progress” section with completed-goal count and a compact progress bar.
-- Modular, responsive habit tiles arranged in a two-column dashboard grid; tiles support different visual treatments and controls by tracking type.
-- A prominent Sleep & Rest module near daily progress, showing wake-up time today, evening bedtime target, active session state, nap totals and recent dated history.
+- A horizontally swipeable habit deck with one full-width habit card per page, like home-screen pages; each swipe reveals the next saved habit. Cards retain type-specific controls and stable per-habit styling. Each card has one configured quick-add action rather than a row of arbitrary example amounts.
+- Each habit can choose its card density and dimensions independently: 1 or 2 rows and 1 or 2 content columns. These values persist with the habit, and the Today pager animates its card height when a different habit page is selected.
+- The daily progress indicator is segmented by scheduled habit and the optional Sleep goal. Each segment represents actual partial progress; the row below exposes each contribution's percentage instead of treating every incomplete habit as zero.
+- Habit editing offers a wider adaptive dialog, icon-only symbol chips with accessible names, and an expanded set of Material-friendly accent/container colour pairs.
+- A prominent Sleep & Rest module near daily progress. Its two timestamp metrics are displayed chronologically: “Slept yesterday” (previous night's start time/date) first, then “Wake-up” (today's wake time/date). Keep both labels and their meanings unchanged. Retain the separate “Last night” duration summary and recent dated history.
+- The primary Sleep & Rest action is state-dependent: show “Start sleep / nap” when there is no active session and “Wake up & save” during an active session. Both use a small, compact tonal capsule around the icon and label, with matching height, padding and typography. They are not full-width pill buttons. “Add past sleep” remains a quieter text action.
+- Tapping the body of a configurable dashboard tile opens its expanded detail view. Its top-right settings icon opens that same expanded view directly at the settings section. Tapping the main tile body and its settings icon must not create two different configuration experiences. Embedded quick actions remain independently tappable and must not accidentally open the expanded view.
+- The expanded Sleep & Rest view contains the complete sleep experience: sleep and nap summaries, active-session controls, goals, bedtime/wake-up preferences, daily-goal participation, card density, and complete recent history. The compact Today card remains a summary rather than carrying every control.
+- Move sleep-history session management actions (Edit session and Delete session, currently exposed by the row's three-dot popup) into the expanded Sleep & Rest experience, within the relevant history/session details. Do not show an overlapping popup from the compact Today card. Keep deletion confirmation and safe recovery behaviour.
+- Apply the same interaction pattern to configurable habit tiles: tap the tile body to open its expanded feature/detail view; tap the top-right settings icon to open that same expanded view at settings. Keep quick-add/check-in controls direct and independent.
 - Core reference modules: Steps (count/progress graph), Water (amount/quick-adds), Workout (check-in), and Sleep (timestamped sleep/rest sessions).
 - Optional Today's Tasks section, independent of recurring habits.
 - Empty state with a clear create action.
@@ -299,6 +307,17 @@ The following are feature and visual research references, not a requirement to c
 Any future code reuse requires a fresh review of the exact file's copyright, licence and dependency notices. No third-party source code or artwork is copied as part of this blueprint.
 
 
+## 0.4 visual and tile-interaction refinement addendum
+
+### Compact actions and expanded dashboard tiles
+- Start sleep / nap and Wake up & save use compact tonal action capsules with identical dimensions and icon/label alignment. They are intentionally smaller than the Sleep & Rest card and are not full-width pill buttons.
+- Add past sleep remains a secondary text action.
+- Configurable dashboard tiles use one consistent expanded-view pattern. Tapping the tile body opens its expanded detail view; tapping the settings icon in the tile's upper-right corner opens that same expanded view focused on settings. Do not create a separate, competing settings dialog for the same tile.
+- Preserve direct interactions inside the tile: quick-add, check-in, start/stop session and other primary controls must continue to execute their own actions without triggering tile expansion.
+- The expanded Sleep & Rest view contains all sleep features and settings. Edit/Delete actions for saved sleep sessions live with the relevant session details in this expanded view, rather than in a three-dot popup overlaying the compact Today card.
+- The expanded habit-tile view similarly exposes that habit's complete feature set, progress/history and configuration. Keep the compact dashboard tile uncluttered.
+- Expansion should use an appropriate adaptive M3 detail surface or destination for the content; it does not require every expanded tile to be a pill, dialog, or bottom sheet.
+
 ## 0.4 development blueprint — flexible personal tracking
 
 **Status:** Development branch `feature/daymark-0.4-foundation`, based on the 0.3.0 visual foundation. This is a development scope description, not a claim that every planned interaction is complete.
@@ -314,8 +333,13 @@ Any future code reuse requires a fresh review of the exact file's copyright, lic
 ### Health modules
 - Sleep records actual start/end timestamps. Night-sleep progress counts overlap with the local 20:00–08:00 window and attributes completed overnight sessions to their wake date. The default duration goal is 8 hours and can be disabled; nap, bedtime and wake-time targets are independently optional.
 - Water supports configurable quick-add values. Steps and Workout have starter templates; custom timed activities share the session engine.
-- Calories are manually logged as kcal with an optional daily target. No food-recognition or nutrition-database service is implied.
-- Body weight supports kg/lb and daily, weekly or monthly recording cadence, with period summaries and no forced target weight.
+- Calories are manually logged as dated kcal entries with an optional daily target. Insights shows a 7-day daily intake visualisation and a date-annotated recent-entry table. No food-recognition or nutrition-database service is implied.
+- Body weight supports kg/lb, one saved measurement per calendar date, and an Insights display range of 7, 30 or 90 days. The range changes only the visible trend/table, never the recording cadence. Show the measurement date, value and change from the previous reading; do not imply that a gain or loss is inherently good or bad. No forced target weight.
+
+### Freestyle timed tracking
+- Session habits may enable Freestyle time tracking in the habit editor. Freestyle records actual elapsed time and dated start/stop sessions without a daily duration target.
+- Freestyle sessions do not contribute a fabricated percentage or to the daily-goal denominator. The Today tile shows elapsed time and the accumulated time total; habit detail shows a dated session history.
+- Existing goal-based timed sessions remain available. Switching a session habit to freestyle must not erase saved session history.
 
 ### History, Insights and interaction
 - History shows date-level completion percentages and per-habit records. The daily-goal denominator contains only scheduled, goal-enabled habits explicitly opted into daily completion.

@@ -9,14 +9,24 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -41,7 +52,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +79,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import dev.neozil.daymark.core.AmountUnits
 import dev.neozil.daymark.core.HabitDaySummary
 import dev.neozil.daymark.core.HabitKind
@@ -78,6 +90,7 @@ import dev.neozil.daymark.core.ProgressStyle
 import dev.neozil.daymark.core.MeasurementFrequency
 import dev.neozil.daymark.core.HabitSymbolLibrary
 import dev.neozil.daymark.core.SleepSession
+import dev.neozil.daymark.core.SleepKind
 import dev.neozil.daymark.core.Appreciation
 import dev.neozil.daymark.core.AppreciationLibrary
 import dev.neozil.daymark.data.ActivitySession
@@ -93,7 +106,11 @@ import dev.neozil.daymark.ui.screens.HabitDetailScreen
 import dev.neozil.daymark.ui.screens.InsightsScreen
 import dev.neozil.daymark.ui.screens.SettingsScreen
 import dev.neozil.daymark.ui.screens.TodayScreen
+import dev.neozil.daymark.ui.screens.habitIcon
 import dev.neozil.daymark.ui.theme.DaymarkTheme
+import dev.neozil.daymark.ui.theme.ThemeAppearance
+import dev.neozil.daymark.ui.theme.ThemeMode
+import dev.neozil.daymark.ui.theme.ThemeGradientDirection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -113,15 +130,55 @@ private enum class Destination(val label: String, val icon: ImageVector, val vis
 
 @Composable
 fun DaymarkRoot() {
+    val context = LocalContext.current
     val systemDarkTheme = isSystemInDarkTheme()
-    var darkTheme by rememberSaveable { mutableStateOf(systemDarkTheme) }
-    DaymarkTheme(darkTheme = darkTheme) {
-        DaymarkApp(darkTheme = darkTheme, onDarkThemeChange = { darkTheme = it })
+    val preferences = remember(context) {
+        context.getSharedPreferences("daymark_preferences", 0)
+    }
+    var darkTheme by rememberSaveable { mutableStateOf(preferences.getBoolean("appearance_dark", systemDarkTheme)) }
+    var appearance by remember {
+        mutableStateOf(
+            ThemeAppearance(
+                presetId = preferences.getString("theme_preset", "daymark") ?: "daymark",
+                mode = ThemeMode.fromKey(preferences.getString("theme_mode", "gradient") ?: "gradient"),
+                intensity = preferences.getFloat("theme_intensity", 0.36f),
+                gradientDirection = ThemeGradientDirection.fromKey(
+                    preferences.getString("theme_gradient_direction", "diagonal") ?: "diagonal"
+                ),
+                customName = preferences.getString("theme_custom_name", "My palette") ?: "My palette",
+                customPrimary = preferences.getString("theme_custom_primary", "#5055C8") ?: "#5055C8",
+                customSecondary = preferences.getString("theme_custom_secondary", "#B94F83") ?: "#B94F83",
+                customAccent = preferences.getString("theme_custom_accent", "#B66C20") ?: "#B66C20"
+            )
+        )
+    }
+    DaymarkTheme(darkTheme = darkTheme, appearance = appearance) {
+        DaymarkApp(
+            darkTheme = darkTheme,
+            onDarkThemeChange = { enabled ->
+                darkTheme = enabled
+                preferences.edit().putBoolean("appearance_dark", enabled).apply()
+            },
+            themeAppearance = appearance,
+            onThemeAppearanceChange = { updated ->
+                appearance = updated
+                preferences.edit()
+                    .putString("theme_preset", updated.presetId)
+                    .putString("theme_mode", updated.mode.key)
+                    .putFloat("theme_intensity", updated.intensity)
+                    .putString("theme_gradient_direction", updated.gradientDirection.key)
+                    .putString("theme_custom_name", updated.customName)
+                    .putString("theme_custom_primary", updated.customPrimary)
+                    .putString("theme_custom_secondary", updated.customSecondary)
+                    .putString("theme_custom_accent", updated.customAccent)
+                    .apply()
+            }
+        )
     }
 }
 
 @Composable
-private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit) {
+private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, themeAppearance: ThemeAppearance, onThemeAppearanceChange: (ThemeAppearance) -> Unit) {
     val context = LocalContext.current
     val store = remember(context) { HabitStore(context.applicationContext) }
     val sleepStore = remember(context) { SleepStore(context.applicationContext) }
@@ -147,12 +204,17 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     var napGoalMinutes by rememberSaveable { mutableStateOf(0) }
     var bedtimeGoal by rememberSaveable { mutableStateOf("") }
     var wakeTimeGoal by rememberSaveable { mutableStateOf("") }
+    var sleepCountsTowardDailyGoal by rememberSaveable { mutableStateOf(true) }
+    var sleepCardCompact by rememberSaveable { mutableStateOf(true) }
     var calorieGoalKcal by rememberSaveable { mutableStateOf(0) }
-    var weightFrequency by rememberSaveable { mutableStateOf(MeasurementFrequency.DAILY) }
+    var showCaloriesInInsights by rememberSaveable { mutableStateOf(true) }
+    var showWeightInInsights by rememberSaveable { mutableStateOf(true) }
+    var weightRangeDays by rememberSaveable { mutableStateOf(30) }
     val preferences = remember(context) { context.getSharedPreferences("daymark_preferences", 0) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var editingHabit by remember { mutableStateOf<HabitRecord?>(null) }
     var deleteCandidate by remember { mutableStateOf<HabitRecord?>(null) }
+    var sleepDeleteCandidate by remember { mutableStateOf<SleepSession?>(null) }
     var customHabit by remember { mutableStateOf<HabitRecord?>(null) }
 
     suspend fun refreshAll() {
@@ -178,8 +240,12 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
         napGoalMinutes = preferences.getInt("nap_goal_minutes", 0).coerceIn(0, 240)
         bedtimeGoal = preferences.getString("bedtime_goal", "").orEmpty()
         wakeTimeGoal = preferences.getString("wake_time_goal", "").orEmpty()
+        sleepCountsTowardDailyGoal = preferences.getBoolean("sleep_daily_goal", true)
+        sleepCardCompact = preferences.getBoolean("sleep_card_compact", true)
         calorieGoalKcal = preferences.getInt("calorie_goal_kcal", 0).coerceIn(0, 6000)
-        weightFrequency = MeasurementFrequency.fromKey(preferences.getString("weight_frequency", "daily"))
+        showCaloriesInInsights = preferences.getBoolean("insights_show_calories", true)
+        showWeightInInsights = preferences.getBoolean("insights_show_weight", true)
+        weightRangeDays = preferences.getInt("weight_range_days", 30).let { if (it in listOf(7, 30, 90)) it else 30 }
     }
     LaunchedEffect(appreciation) {
         appreciation?.let { message ->
@@ -203,8 +269,9 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     }
 
     val current = Destination.entries.firstOrNull { it.name == destinationName } ?: Destination.TODAY
-    BackHandler(enabled = current != Destination.TODAY || showCreateDialog || editingHabit != null || deleteCandidate != null || customHabit != null) {
+    BackHandler(enabled = current != Destination.TODAY || showCreateDialog || editingHabit != null || deleteCandidate != null || customHabit != null || sleepDeleteCandidate != null) {
         when {
+            sleepDeleteCandidate != null -> sleepDeleteCandidate = null
             deleteCandidate != null -> deleteCandidate = null
             customHabit != null -> customHabit = null
             editingHabit != null -> editingHabit = null
@@ -254,43 +321,116 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     val onEndSleep: () -> Unit = {
         refreshAfter { withContext(Dispatchers.IO) { sleepStore.finishActiveSession(System.currentTimeMillis()) } }
     }
-    val onEditSleepSession: (SleepSession, Long, Long) -> Unit = { session, startAt, endAt ->
-        refreshAfter { withContext(Dispatchers.IO) {
-            sleepStore.editSession(session.id, startAt, endAt, session.kind)
-        } }
-    }
+    val onEditSleepSession: (SleepSession, Long, Long, SleepKind, (Boolean) -> Unit) -> Unit =
+        { session, startAt, endAt, kind, onResult ->
+            scope.launch {
+                val saved = runCatching {
+                    withContext(Dispatchers.IO) {
+                        sleepStore.editSession(session.id, startAt, endAt, kind)
+                    }
+                }.getOrDefault(false)
+                if (saved) runCatching { refreshAll() }
+                onResult(saved)
+            }
+        }
+    val onAddSleepSession: (Long, Long, SleepKind, (Boolean) -> Unit) -> Unit =
+        { startAt, endAt, kind, onResult ->
+            scope.launch {
+                val saved = runCatching {
+                    withContext(Dispatchers.IO) {
+                        sleepStore.addCompletedSession(startAt, endAt, kind)
+                    }
+                }.getOrNull()
+                if (saved != null) runCatching { refreshAll() }
+                onResult(saved != null)
+            }
+        }
     val onDeleteSleepSession: (SleepSession) -> Unit = { session ->
-        refreshAfter { withContext(Dispatchers.IO) { sleepStore.deleteSession(session.id) } }
+        sleepDeleteCandidate = session
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         bottomBar = {
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(32.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 3.dp
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-            NavigationBar(modifier = Modifier.animateContentSize(), containerColor = Color.Transparent) {
-                Destination.entries.filter { it.visible }.forEach { item ->
-                    NavigationBarItem(
-                        selected = current == item,
-                        onClick = { destinationName = item.name },
-                        icon = { Icon(item.icon, contentDescription = item.label, modifier = Modifier.animateContentSize()) },
-                        label = { Text(item.label) }
-                    )
+                if (current == Destination.HABITS) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        FilledTonalButton(
+                            onClick = { showCreateDialog = true },
+                            modifier = Modifier.padding(bottom = 8.dp).height(44.dp),
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text("New habit", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 }
-            }
-            }
-        },
-        floatingActionButton = {
-            if (current == Destination.TODAY || current == Destination.HABITS) {
-                ExtendedFloatingActionButton(
-                    onClick = { showCreateDialog = true },
-                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    text = { Text("New habit") }
-                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 3.dp,
+                    shadowElevation = 7.dp
+                ) {
+                    val destinations = Destination.entries.filter { it.visible }
+                    val selectedIndex = destinations.indexOfFirst { item ->
+                        if (current == Destination.HABIT_DETAIL) item.name == previousDestinationName
+                        else current == item
+                    }.coerceAtLeast(0)
+                    BoxWithConstraints(
+                        Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 5.dp, vertical = 5.dp)
+                    ) {
+                        val itemWidth = maxWidth / destinations.size
+                        val pillOffset by animateDpAsState(
+                            targetValue = itemWidth * selectedIndex,
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+                            label = "navigation-pill-position"
+                        )
+                        Surface(
+                            modifier = Modifier.offset(x = pillOffset).width(itemWidth).fillMaxHeight(),
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = CircleShape
+                        ) {}
+                        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                            destinations.forEachIndexed { index, item ->
+                                val selected = index == selectedIndex
+                                val tint by animateColorAsState(
+                                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+                                    label = "navigation-icon-tint"
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                        .clickable { destinationName = item.name },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        item.icon,
+                                        contentDescription = item.label,
+                                        tint = tint,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        item.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = tint,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     ) { innerPadding ->
@@ -311,6 +451,34 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 currentTimeMillis = currentTimeMillis,
                 sleepGoalHours = sleepGoalHours,
                 napGoalMinutes = napGoalMinutes,
+                bedtimeGoal = bedtimeGoal,
+                wakeTimeGoal = wakeTimeGoal,
+                sleepCountsTowardDailyGoal = sleepCountsTowardDailyGoal,
+                sleepCardCompact = sleepCardCompact,
+                onSleepGoalChange = { value ->
+                    sleepGoalHours = value.coerceIn(0, 12)
+                    preferences.edit().putInt("sleep_goal_hours", sleepGoalHours).apply()
+                },
+                onNapGoalChange = { value ->
+                    napGoalMinutes = value.coerceIn(0, 240)
+                    preferences.edit().putInt("nap_goal_minutes", napGoalMinutes).apply()
+                },
+                onBedtimeGoalChange = { value ->
+                    bedtimeGoal = value
+                    preferences.edit().putString("bedtime_goal", value).apply()
+                },
+                onWakeTimeGoalChange = { value ->
+                    wakeTimeGoal = value
+                    preferences.edit().putString("wake_time_goal", value).apply()
+                },
+                onSleepCountsTowardDailyGoalChange = { value ->
+                    sleepCountsTowardDailyGoal = value
+                    preferences.edit().putBoolean("sleep_daily_goal", value).apply()
+                },
+                onSleepCardCompactChange = { value ->
+                    sleepCardCompact = value
+                    preferences.edit().putBoolean("sleep_card_compact", value).apply()
+                },
                 activeSessions = activeSessions,
                 appreciation = appreciation,
                 onStartActivitySession = onStartActivitySession,
@@ -318,6 +486,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 onStartSleep = onStartSleep,
                 onEndSleep = onEndSleep,
                 onEditSleepSession = onEditSleepSession,
+                onAddSleepSession = onAddSleepSession,
                 onDeleteSleepSession = onDeleteSleepSession,
                 onAddProgress = onAddProgress,
                 onUndoProgress = onUndoProgress,
@@ -353,6 +522,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                         habit = selectedHabit,
                         history = history,
                         todayTotals = todayTotals,
+                        activitySessions = activitySessions,
+                        currentTimeMillis = currentTimeMillis,
                         onBack = { destinationName = previousDestinationName },
                         onEdit = { editingHabit = it },
                         onArchive = { habit ->
@@ -375,15 +546,26 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
             Destination.INSIGHTS -> InsightsScreen(
                 habits = habits, history = history, todayTotals = todayTotals,
                 calorieEntries = calorieEntries, weightEntries = weightEntries,
+                sleepSessions = sleepSessions,
                 calorieGoalKcal = calorieGoalKcal,
-                weightFrequency = weightFrequency,
+                weightRangeDays = weightRangeDays,
+                showCalories = showCaloriesInInsights,
+                showWeight = showWeightInInsights,
+                onShowCaloriesChange = { visible ->
+                    showCaloriesInInsights = visible
+                    preferences.edit().putBoolean("insights_show_calories", visible).apply()
+                },
+                onShowWeightChange = { visible ->
+                    showWeightInInsights = visible
+                    preferences.edit().putBoolean("insights_show_weight", visible).apply()
+                },
                 onCalorieGoalChange = { value ->
                     calorieGoalKcal = value.coerceIn(0, 6000)
                     preferences.edit().putInt("calorie_goal_kcal", calorieGoalKcal).apply()
                 },
-                onWeightFrequencyChange = { frequency ->
-                    weightFrequency = frequency
-                    preferences.edit().putString("weight_frequency", frequency.key).apply()
+                onWeightRangeChange = { days ->
+                    weightRangeDays = days.coerceIn(7, 90)
+                    preferences.edit().putInt("weight_range_days", weightRangeDays).apply()
                 },
                 onAddCalories = { amount, note ->
                     refreshAfter { withContext(Dispatchers.IO) { wellnessStore.addCalories(LocalDate.now(), amount, note) } }
@@ -392,14 +574,9 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                     val date = LocalDate.now()
                     refreshAfter {
                         withContext(Dispatchers.IO) {
-                            val existing = weightEntries.firstOrNull { entry ->
-                                val logged = runCatching { LocalDate.parse(entry.date) }.getOrNull() ?: return@firstOrNull false
-                                when (weightFrequency) {
-                                    MeasurementFrequency.DAILY -> logged == date
-                                    MeasurementFrequency.WEEKLY -> logged.minusDays((logged.dayOfWeek.value - 1).toLong()) == date.minusDays((date.dayOfWeek.value - 1).toLong())
-                                    MeasurementFrequency.MONTHLY -> YearMonth.from(logged) == YearMonth.from(date)
-                                }
-                            }
+                            // One measurement per calendar date. The selected history range never changes
+                            // the recording cadence or silently overwrites a prior week/month reading.
+                            val existing = weightEntries.firstOrNull { it.date == date.toString() }
                             if (existing != null) wellnessStore.updateEntry(existing.id, date.toString(), amount, unit)
                             else wellnessStore.addWeight(date, amount, unit)
                         }
@@ -410,31 +587,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
             Destination.SETTINGS -> SettingsScreen(
                 darkTheme = darkTheme,
                 onDarkThemeChange = onDarkThemeChange,
-                sleepGoalHours = sleepGoalHours,
-                onSleepGoalChange = { hours ->
-                    sleepGoalHours = hours.coerceIn(0, 12)
-                    preferences.edit().putInt("sleep_goal_hours", sleepGoalHours).apply()
-                },
-                napGoalMinutes = napGoalMinutes,
-                onNapGoalChange = { value ->
-                    napGoalMinutes = value.coerceIn(0, 240)
-                    preferences.edit().putInt("nap_goal_minutes", napGoalMinutes).apply()
-                },
-                bedtimeGoal = bedtimeGoal,
-                onBedtimeGoalChange = { value ->
-                    bedtimeGoal = value
-                    preferences.edit().putString("bedtime_goal", value).apply()
-                },
-                wakeTimeGoal = wakeTimeGoal,
-                onWakeTimeGoalChange = { value ->
-                    wakeTimeGoal = value
-                    preferences.edit().putString("wake_time_goal", value).apply()
-                },
-                calorieGoalKcal = calorieGoalKcal,
-                onCalorieGoalChange = { value ->
-                    calorieGoalKcal = value.coerceIn(0, 6000)
-                    preferences.edit().putInt("calorie_goal_kcal", calorieGoalKcal).apply()
-                },
+                appearance = themeAppearance,
+                onAppearanceChange = onThemeAppearanceChange,
                 onBack = { destinationName = previousDestinationName },
                 modifier = screenModifier
             )
@@ -499,6 +653,25 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
             dismissButton = { TextButton(onClick = { deleteCandidate = null }) { Text("Cancel") } }
         )
     }
+
+    sleepDeleteCandidate?.let { session ->
+        AlertDialog(
+            onDismissRequest = { sleepDeleteCandidate = null },
+            title = { Text("Delete sleep entry?") },
+            text = {
+                Text("This permanently removes this recorded sleep session from your history. Other sleep records and your goals will remain unchanged.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    sleepDeleteCandidate = null
+                    refreshAfter { withContext(Dispatchers.IO) { sleepStore.deleteSession(session.id) } }
+                }) { Text("Delete entry", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { sleepDeleteCandidate = null }) { Text("Keep entry") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -512,7 +685,16 @@ private fun HabitEditorDialog(
         Pair(0xFF386EBDL, 0xFFDCE9FFL),
         Pair(0xFFB95D83L, 0xFFF8E0E9L),
         Pair(0xFFC27B2DL, 0xFFFFEBD2L),
-        Pair(0xFF7652A6L, 0xFFEDE3FFL)
+        Pair(0xFF7652A6L, 0xFFEDE3FFL),
+        Pair(0xFF177E78L, 0xFFDAF2EFL),
+        Pair(0xFF2E7D54L, 0xFFDCF1E3L),
+        Pair(0xFFB65E32L, 0xFFFFE5D9L),
+        Pair(0xFFC04D52L, 0xFFFFE0E1L),
+        Pair(0xFF526577L, 0xFFE4ECF2L),
+        Pair(0xFFAD4D91L, 0xFFF7DFF0L),
+        Pair(0xFF6C741FL, 0xFFEFF2D5L),
+        Pair(0xFF126F95L, 0xFFD9F0FAL),
+        Pair(0xFF825A3FL, 0xFFF0E4D9L)
     )
     var title by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.title ?: "") }
     var category by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.category ?: "Personal") }
@@ -522,6 +704,8 @@ private fun HabitEditorDialog(
     var countsTowardDailyGoal by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.countsTowardDailyGoal ?: true) }
     var scheduleDays by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.scheduleDays?.toSet() ?: (1..7).toSet()) }
     var widgetLayout by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.widgetLayout ?: WidgetLayout.EXPRESSIVE) }
+    var widgetRows by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.widgetRows ?: 1f) }
+    var widgetColumns by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.widgetColumns ?: 1) }
     var progressStyle by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.progressStyle ?: ProgressStyle.DOTTED_RING) }
     var measurementFrequency by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.measurementFrequency ?: MeasurementFrequency.DAILY) }
     var symbolSearch by rememberSaveable(initialHabit?.id) { mutableStateOf("") }
@@ -533,7 +717,7 @@ private fun HabitEditorDialog(
         mutableStateOf(initialHabit?.unit ?: if (kind == HabitKind.AMOUNT) "ml" else "times")
     }
     var quickAddsText by rememberSaveable(initialHabit?.id) {
-        mutableStateOf(initialHabit?.quickAdds?.joinToString(",") ?: "1,2,3")
+        mutableStateOf(initialHabit?.quickAdds?.firstOrNull()?.toString() ?: "1")
     }
     var iconKey by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.iconKey ?: "check") }
     var colorIndex by rememberSaveable(initialHabit?.id) {
@@ -568,22 +752,22 @@ private fun HabitEditorDialog(
                         FilterChip(selected = false, onClick = {
                             title = "Water"; category = "Health"; kind = HabitKind.AMOUNT
                             trackingMode = TrackingMode.AMOUNT; targetText = "2000"; unitChoice = "ml"
-                            quickAddsText = "100,250,300"; iconKey = "water"
+                            quickAddsText = "250"; iconKey = "water"
                         }, label = { Text("Water") })
                         FilterChip(selected = false, onClick = {
                             title = "Steps"; category = "Fitness"; kind = HabitKind.COUNT
                             trackingMode = TrackingMode.COUNTER; targetText = "8000"; unitChoice = "steps"
-                            quickAddsText = "500,1000,2000"; iconKey = "footprints"
+                            quickAddsText = "500"; iconKey = "footprints"
                         }, label = { Text("Steps") })
                         FilterChip(selected = false, onClick = {
                             title = "Workout"; category = "Fitness"; kind = HabitKind.COUNT
                             trackingMode = TrackingMode.SESSION; targetText = "30"; unitChoice = "min"
-                            quickAddsText = "15,30,45"; iconKey = "dumbbell"
+                            quickAddsText = "15"; iconKey = "dumbbell"
                         }, label = { Text("Workout") })
                         FilterChip(selected = false, onClick = {
                             title = "Reading"; category = "Learning"; kind = HabitKind.COUNT
                             trackingMode = TrackingMode.SESSION; targetText = "30"; unitChoice = "min"
-                            quickAddsText = "15,30,45"; iconKey = "book"
+                            quickAddsText = "15"; iconKey = "book"
                         }, label = { Text("Reading") })
                     }
                 }
@@ -597,41 +781,82 @@ private fun HabitEditorDialog(
                         }, label = { Text("Check-in") })
                         FilterChip(selected = trackingMode == TrackingMode.COUNTER, onClick = {
                             kind = HabitKind.COUNT; trackingMode = TrackingMode.COUNTER
-                            targetText = "8"; unitChoice = "times"; quickAddsText = "1,2,3"
+                            targetText = "8"; unitChoice = "times"; quickAddsText = "1"
                         }, label = { Text("Count") })
                         FilterChip(selected = trackingMode == TrackingMode.AMOUNT, onClick = {
                             kind = HabitKind.AMOUNT; trackingMode = TrackingMode.AMOUNT
-                            targetText = "2000"; unitChoice = "ml"; quickAddsText = "100,250,300"
+                            targetText = "2000"; unitChoice = "ml"; quickAddsText = "250"
                         }, label = { Text("Amount") })
                         FilterChip(selected = trackingMode == TrackingMode.SESSION, onClick = {
                             kind = HabitKind.COUNT; trackingMode = TrackingMode.SESSION
-                            targetText = "30"; unitChoice = "min"; quickAddsText = "15,30,45"
+                            targetText = "30"; unitChoice = "min"; quickAddsText = "15"
                         }, label = { Text("Session") })
                         FilterChip(selected = trackingMode == TrackingMode.MEASUREMENT, onClick = {
                             kind = HabitKind.AMOUNT; trackingMode = TrackingMode.MEASUREMENT
-                            targetText = "0"; unitChoice = "kg"; quickAddsText = "0.1,0.2"
+                            targetText = "0"; unitChoice = "kg"; quickAddsText = "1"
                             goalEnabled = false
                         }, label = { Text("Measurement") })
                     }
                 }
                 EditorSection("Goals and schedule") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Daily target", style = MaterialTheme.typography.titleSmall)
-                            Text("Optional. Turn it off to log without a target.", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val freestyleSession = trackingMode == TrackingMode.SESSION && !goalEnabled
+                    if (trackingMode == TrackingMode.SESSION) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Freestyle time tracking", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Track actual time spent with no daily duration target.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = freestyleSession,
+                                onCheckedChange = { freestyle ->
+                                    goalEnabled = !freestyle
+                                    if (freestyle) countsTowardDailyGoal = false
+                                }
+                            )
                         }
-                        Switch(checked = goalEnabled, onCheckedChange = { goalEnabled = it })
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Include in today's goal", style = MaterialTheme.typography.titleSmall)
-                            Text("Separate from long-term habit progress.", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Daily target", style = MaterialTheme.typography.titleSmall)
+                                Text("Optional. Turn it off to log without a target.", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = goalEnabled, onCheckedChange = { goalEnabled = it })
                         }
-                        Switch(checked = countsTowardDailyGoal, onCheckedChange = { countsTowardDailyGoal = it })
                     }
-                    if (kind != HabitKind.CHECK) {
+                    if (!freestyleSession) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Include in today's goal", style = MaterialTheme.typography.titleSmall)
+                                Text("Separate from long-term habit progress.", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = countsTowardDailyGoal,
+                                onCheckedChange = { countsTowardDailyGoal = it },
+                                enabled = goalEnabled)
+                        }
+                    } else {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.52f),
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.AccessTime, null, tint = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "Start and stop whenever you like. Daymark saves the elapsed minutes and dated sessions without judging them against a goal.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                    if (kind != HabitKind.CHECK && !freestyleSession) {
                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
                                 value = targetText,
@@ -675,11 +900,17 @@ private fun HabitEditorDialog(
                     } else {
                         OutlinedTextField(
                             value = quickAddsText,
-                            onValueChange = { quickAddsText = it.filter { ch -> ch.isDigit() || ch == ',' || ch == '.' }.take(120) },
+                            onValueChange = {
+                                quickAddsText = if (kind == HabitKind.AMOUNT)
+                                    it.filter { ch -> ch.isDigit() || ch == '.' }.take(12)
+                                else it.filter(Char::isDigit).take(12)
+                            },
                             modifier = Modifier.fillMaxWidth(), singleLine = true,
-                            label = { Text("Quick-add values") },
-                            supportingText = { Text("Comma-separated values in the goal's unit, e.g. 100,250,300") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                            label = { Text("Quick-add amount") },
+                            supportingText = { Text("One configurable amount for the Today card's single Add action.") },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = if (kind == HabitKind.AMOUNT) KeyboardType.Decimal else KeyboardType.Number
+                            )
                         )
                     }
                 }
@@ -692,12 +923,21 @@ private fun HabitEditorDialog(
                     )
                     val visibleSymbols = if (showAllSymbols) HabitSymbolLibrary.search(symbolSearch)
                         else HabitSymbolLibrary.search(symbolSearch).take(12)
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        visibleSymbols.chunked(3).forEach { row ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        visibleSymbols.chunked(5).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 row.forEach { symbol ->
-                                    FilterChip(selected = iconKey == symbol.key, onClick = { iconKey = symbol.key },
-                                        label = { Text(symbol.label) })
+                                    FilterChip(
+                                        selected = iconKey == symbol.key,
+                                        onClick = { iconKey = symbol.key },
+                                        label = {
+                                            Icon(
+                                                habitIcon(symbol.key),
+                                                contentDescription = symbol.label,
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -723,12 +963,33 @@ private fun HabitEditorDialog(
                             )
                         }
                     }
-                    Text("Card layout", style = MaterialTheme.typography.labelLarge)
+                    Text("Card style", style = MaterialTheme.typography.labelLarge)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         WidgetLayout.entries.forEach { style ->
                             FilterChip(selected = widgetLayout == style, onClick = { widgetLayout = style },
                                 label = { Text(style.name.lowercase().replaceFirstChar { it.uppercase() }) })
+                        }
+                    }
+                    Text("Card size", style = MaterialTheme.typography.labelLarge)
+                    val sizeOptions = buildList {
+                        add(Triple("1×1", 1f, 1))
+                        add(Triple("1×2", 1f, 2))
+                        add(Triple("2×1", 2f, 1))
+                        add(Triple("2×2", 2f, 2))
+                        if (kind == HabitKind.CHECK) add(Triple("½×2", 0.5f, 2))
+                    }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        sizeOptions.forEach { (label, heightUnits, widthUnits) ->
+                            FilterChip(
+                                selected = widgetRows == heightUnits && widgetColumns == widthUnits,
+                                onClick = {
+                                    widgetRows = heightUnits
+                                    widgetColumns = widthUnits
+                                },
+                                label = { Text(label) }
+                            )
                         }
                     }
                     Text("Progress display", style = MaterialTheme.typography.labelLarge)
@@ -767,17 +1028,18 @@ private fun HabitEditorDialog(
                     }
                     val baseTarget = if (canonicalVolume) AmountUnits.toMillilitres(entered, unitChoice)
                         else entered.roundToInt()
-                    val increments = quickAddsText.split(",").mapNotNull { token ->
-                        val value = token.trim().toDoubleOrNull()?.takeIf { it > 0.0 } ?: return@mapNotNull null
+                    val enteredQuickAdd = quickAddsText.toDoubleOrNull()?.takeIf { it > 0.0 }
+                    val quickAdd = enteredQuickAdd?.let { value ->
                         if (unitChoice == "L" && kind == HabitKind.AMOUNT) AmountUnits.toMillilitres(value, "L")
                         else value.roundToInt()
-                    }.filter { it > 0 }.distinct().take(8)
+                    }?.takeIf { it > 0 }
                     val palette = colors[colorIndex]
                     val defaults = when (kind) {
                         HabitKind.CHECK -> listOf(1)
-                        HabitKind.COUNT -> listOf(1, 2, 3)
-                        HabitKind.AMOUNT -> listOf(100, 150, 200)
+                        HabitKind.COUNT -> listOf(1)
+                        HabitKind.AMOUNT -> listOf(250)
                     }
+                    val increments = listOf(quickAdd ?: defaults.first())
                     val saved = initialHabit?.copy(
                         title = title.trim(),
                         category = category.trim().ifBlank { "Personal" },
@@ -793,6 +1055,8 @@ private fun HabitEditorDialog(
                         countsTowardDailyGoal = countsTowardDailyGoal,
                         scheduleDays = scheduleDays.toList().sorted(),
                         widgetLayout = widgetLayout,
+                        widgetRows = if (kind == HabitKind.CHECK) widgetRows.coerceIn(0.5f, 2f) else widgetRows.coerceIn(1f, 2f),
+                        widgetColumns = widgetColumns.coerceIn(1, 2),
                         progressStyle = progressStyle,
                         measurementFrequency = measurementFrequency
                     ) ?: HabitRecord(
@@ -810,6 +1074,8 @@ private fun HabitEditorDialog(
                         countsTowardDailyGoal = countsTowardDailyGoal,
                         scheduleDays = scheduleDays.toList().sorted(),
                         widgetLayout = widgetLayout,
+                        widgetRows = if (kind == HabitKind.CHECK) widgetRows.coerceIn(0.5f, 2f) else widgetRows.coerceIn(1f, 2f),
+                        widgetColumns = widgetColumns.coerceIn(1, 2),
                         progressStyle = progressStyle,
                         measurementFrequency = measurementFrequency
                     )
@@ -819,6 +1085,8 @@ private fun HabitEditorDialog(
             ) { Text(if (initialHabit == null) "Create habit" else "Save changes") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        modifier = Modifier.fillMaxWidth(0.94f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         shape = RoundedCornerShape(28.dp)
     )
 }

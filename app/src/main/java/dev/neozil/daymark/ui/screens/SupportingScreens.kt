@@ -1,23 +1,37 @@
 package dev.neozil.daymark.ui.screens
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.DeviceThermostat
+import androidx.compose.material.icons.outlined.Medication
+import androidx.compose.material.icons.outlined.MonitorWeight
+import androidx.compose.material.icons.outlined.GpsFixed
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Fastfood
@@ -91,6 +105,9 @@ import androidx.compose.material.icons.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.AlertDialog
@@ -115,19 +132,33 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import dev.neozil.daymark.core.HabitDaySummary
 import dev.neozil.daymark.core.DailyGoalProgress
 import dev.neozil.daymark.core.HabitKind
 import dev.neozil.daymark.core.HabitProgress
 import dev.neozil.daymark.core.HabitRecord
 import dev.neozil.daymark.core.MeasurementFrequency
+import dev.neozil.daymark.core.SleepKind
+import dev.neozil.daymark.core.SleepSession
+import dev.neozil.daymark.core.SleepTracking
+import dev.neozil.daymark.core.TrackingMode
+import dev.neozil.daymark.ui.theme.DaymarkSpacing
+import dev.neozil.daymark.ui.theme.DaymarkPalettes
+import dev.neozil.daymark.ui.theme.ThemeAppearance
+import dev.neozil.daymark.ui.theme.ThemeMode
+import dev.neozil.daymark.ui.theme.ThemeGradientDirection
+import dev.neozil.daymark.ui.theme.LocalDaymarkGradients
 import dev.neozil.daymark.data.WellnessEntry
 import java.time.LocalDate
 import java.time.YearMonth
@@ -147,22 +178,22 @@ fun HabitsScreen(
     var showArchived by rememberSaveable { mutableStateOf(false) }
     val visibleHabits = if (showArchived) archivedHabits else habits
 
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Spacer(Modifier.height(18.dp))
+    Column(modifier = modifier.fillMaxSize().padding(horizontal = DaymarkSpacing.pageHorizontal)) {
+        Spacer(Modifier.height(DaymarkSpacing.pageTop))
         Text("Your habits", style = MaterialTheme.typography.headlineLarge)
         Text(
             if (showArchived) "Restorable habits, with their history intact"
             else "Shape your routines. Change them whenever life changes.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !showArchived, onClick = { showArchived = false },
                 label = { Text("Active (" + habits.size + ")") })
             FilterChip(selected = showArchived, onClick = { showArchived = true },
                 label = { Text("Archived (" + archivedHabits.size + ")") })
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(DaymarkSpacing.grid))
         if (visibleHabits.isEmpty()) {
             EmptyState(
                 if (showArchived) "Nothing archived" else "Your habit library is empty",
@@ -187,6 +218,7 @@ fun HabitsScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HabitLibraryRow(
     habit: HabitRecord,
@@ -215,11 +247,15 @@ private fun HabitLibraryRow(
                 }
             }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f).clickable(onClick = onOpen)) {
+            Column(Modifier.weight(1f).combinedClickable(onClick = onOpen, onLongClick = if (archived) null else onEdit)) {
                 Text(habit.title, style = MaterialTheme.typography.titleMedium)
                 Text(habit.category + "  ·  " + habitGoal(habit),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!archived) {
+                    Text("Hold to edit", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.82f))
+                }
                 if (archived) {
                     Text("Archived · history preserved", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.tertiary)
@@ -267,11 +303,11 @@ fun CalendarScreen(
     val summaries = remember(history) { history.associateBy { it.date } }
     val selectedSummary = summaries[selectedDate.toString()]
 
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Spacer(Modifier.height(18.dp))
+    Column(modifier = modifier.fillMaxSize().padding(horizontal = DaymarkSpacing.pageHorizontal)) {
+        Spacer(Modifier.height(DaymarkSpacing.pageTop))
         Text("Your history", style = MaterialTheme.typography.headlineLarge)
         Text("Every logged step, saved by date", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             shape = MaterialTheme.shapes.large,
@@ -397,13 +433,19 @@ fun InsightsScreen(
     calorieEntries: List<WellnessEntry> = emptyList(),
     weightEntries: List<WellnessEntry> = emptyList(),
     calorieGoalKcal: Int = 0,
-    weightFrequency: MeasurementFrequency = MeasurementFrequency.DAILY,
+    weightRangeDays: Int = 30,
     onCalorieGoalChange: (Int) -> Unit = {},
-    onWeightFrequencyChange: (MeasurementFrequency) -> Unit = {},
+    onWeightRangeChange: (Int) -> Unit = {},
     onAddCalories: (Double, String) -> Unit = { _, _ -> },
     onAddWeight: (Double, String) -> Unit = { _, _ -> },
+    sleepSessions: List<SleepSession> = emptyList(),
+    showCalories: Boolean = true,
+    showWeight: Boolean = true,
+    onShowCaloriesChange: (Boolean) -> Unit = {},
+    onShowWeightChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var showInsightsSettingsDialog by rememberSaveable { mutableStateOf(false) }
     var showCaloriesDialog by rememberSaveable { mutableStateOf(false) }
     var showWeightDialog by rememberSaveable { mutableStateOf(false) }
     var showCalorieGoalDialog by rememberSaveable { mutableStateOf(false) }
@@ -428,6 +470,9 @@ fun InsightsScreen(
     val average = averageFor(dates)
     val previousAverage = averageFor(previousDates)
     val trackedDays = dates.count { date -> byDate[date.toString()]?.habitTotals?.values?.any { it > 0 } == true }
+    val completedGoalDays = dates.sumOf { date ->
+        DailyGoalProgress.evaluate(habits, byDate[date.toString()]?.habitTotals.orEmpty(), date).completedCount
+    }
     val todayStatus = DailyGoalProgress.evaluate(habits, todayTotals, today)
     val best = habits.maxOfOrNull { HabitProgress.longestStreak(it, history) } ?: 0
     val change = if (average != null && previousAverage != null) average - previousAverage else null
@@ -443,30 +488,75 @@ fun InsightsScreen(
         if (values.isEmpty()) null else values.average().toInt()
     }
 
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Spacer(Modifier.height(18.dp))
-        Text("Your progress", style = MaterialTheme.typography.headlineLarge)
-        Text("See patterns, not just numbers.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
+    val nightSessionsInPeriod = sleepSessions.filter { session ->
+        session.kind == SleepKind.NIGHT_SLEEP && session.endAt != null &&
+            SleepTracking.sessionDate(session) in dates
+    }
+    val napSessionsInPeriod = sleepSessions.filter { session ->
+        session.kind == SleepKind.NAP && session.endAt != null &&
+            SleepTracking.sessionDate(session) in dates
+    }
+    val averageNightDuration = nightSessionsInPeriod.takeIf { it.isNotEmpty() }
+        ?.map { SleepTracking.durationMinutes(it) }?.average()?.toLong()
+    val totalNapDuration = napSessionsInPeriod.sumOf { SleepTracking.durationMinutes(it) }
+
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = DaymarkSpacing.pageHorizontal)) {
+        Spacer(Modifier.height(DaymarkSpacing.pageTop))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Your progress", style = MaterialTheme.typography.headlineLarge)
+                Text("See patterns, not just numbers.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = { showInsightsSettingsDialog = true }) {
+                Icon(Icons.Outlined.Settings, contentDescription = "Insights settings")
+            }
+        }
+        Spacer(Modifier.height(DaymarkSpacing.grid))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = periodDays == 7, onClick = { periodDays = 7 }, label = { Text("7 days") })
             FilterChip(selected = periodDays == 30, onClick = { periodDays = 30 }, label = { Text("30 days") })
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(DaymarkSpacing.grid))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            MetricCard("Today", if (todayStatus.eligibleCount == 0) "—" else todayStatus.completedCount.toString() + "/" + todayStatus.eligibleCount,
-                if (todayStatus.eligibleCount == 0) "no goals scheduled" else todayStatus.percent.toString() + "% completed",
-                Modifier.weight(1f))
-            MetricCard(periodDays.toString() + "-day pace", average?.let { it.toString() + "%" } ?: "—",
-                change?.let { delta -> (if (delta > 0) "+" else "") + delta + "% vs previous" } ?: "not enough data to compare",
-                Modifier.weight(1f))
+            MetricCard(
+                "Goal completion",
+                average?.let { it.toString() + "%" } ?: "—",
+                change?.let { delta ->
+                    (if (delta > 0) "↑ " else if (delta < 0) "↓ " else "") +
+                        kotlin.math.abs(delta) + " pp vs previous " + periodDays + " days"
+                } ?: "No previous-period baseline",
+                Modifier.weight(1f)
+            )
+            MetricCard(
+                "Active days",
+                trackedDays.toString() + "/" + periodDays,
+                "days with saved activity",
+                Modifier.weight(1f)
+            )
         }
         Spacer(Modifier.height(9.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            MetricCard("Active days", trackedDays.toString() + "/" + periodDays, "days with saved activity", Modifier.weight(1f))
-            MetricCard("Best streak", if (best == 0) "—" else best.toString(), "scheduled days in a row", Modifier.weight(1f))
+            MetricCard(
+                "Best streak",
+                if (best == 0) "—" else best.toString() + " days",
+                "scheduled days in a row",
+                Modifier.weight(1f)
+            )
+            MetricCard(
+                "Goals reached",
+                completedGoalDays.toString(),
+                "completed goal-days",
+                Modifier.weight(1f)
+            )
         }
-        Spacer(Modifier.height(14.dp))
+        Text(
+            "Today: " + if (todayStatus.eligibleCount == 0) "no goals scheduled"
+                else "${todayStatus.completedCount}/${todayStatus.eligibleCount} goals reached",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+        Spacer(Modifier.height(DaymarkSpacing.section))
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             shape = MaterialTheme.shapes.large,
@@ -502,128 +592,528 @@ fun InsightsScreen(
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Health tracking", style = MaterialTheme.typography.titleLarge)
-                val todayCalories = calorieEntries.filter { it.date == today.toString() }.sumOf { it.value }
-                val latestWeight = weightEntries.firstOrNull()
-                val weightLast7 = weightEntries.filter { entry ->
-                    runCatching { LocalDate.parse(entry.date).isAfter(today.minusDays(7)) || LocalDate.parse(entry.date) == today }.getOrDefault(false)
-                }
-                val weightLast30 = weightEntries.filter { entry ->
-                    runCatching { LocalDate.parse(entry.date).isAfter(today.minusDays(30)) || LocalDate.parse(entry.date) == today }.getOrDefault(false)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Calories today", style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(if (todayCalories == 0.0) "—" else todayCalories.toInt().toString() + " kcal",
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("Latest weight", style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(latestWeight?.let { "%.1f %s".format(java.util.Locale.US, it.value, it.unit) } ?: "—",
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    }
-                }
-                if (calorieGoalKcal > 0) {
-                    Text(todayCalories.toInt().toString() + " / " + calorieGoalKcal + " kcal",
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LinearProgressIndicator(
-                        progress = { (todayCalories / calorieGoalKcal).toFloat().coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(7.dp)
-                    )
-                } else {
-                    Text("Calorie target is optional and currently disabled.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { calorieGoalText = calorieGoalKcal.toString(); showCalorieGoalDialog = true }) {
-                        Text(if (calorieGoalKcal == 0) "Set calorie target" else "Edit calorie target")
-                    }
-                    TextButton(onClick = { onCalorieGoalChange(0) }, enabled = calorieGoalKcal > 0) {
-                        Text("Disable")
-                    }
-                }
-                Text("Weight recording frequency", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    MeasurementFrequency.entries.forEach { frequency ->
-                        FilterChip(selected = weightFrequency == frequency,
-                            onClick = { onWeightFrequencyChange(frequency) },
-                            label = { Text(frequency.name.lowercase().replaceFirstChar { it.uppercase() }) })
-                    }
-                }
-                fun weightSummary(entries: List<WellnessEntry>): String {
-                    if (entries.isEmpty()) return "No measurements yet"
-                    val commonUnit = entries.groupBy { it.unit }.maxByOrNull { it.value.size }?.key ?: entries.first().unit
-                    val values = entries.filter { it.unit == commonUnit }.map { it.value }
-                    val average = values.average()
-                    return values.size.toString() + " entries · avg " +
-                        "%.1f".format(java.util.Locale.US, average) + " " + commonUnit
-                }
-                Text("Weekly summary · " + weightSummary(weightLast7),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Monthly summary · " + weightSummary(weightLast30),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { wellnessValue = ""; wellnessNote = ""; showCaloriesDialog = true }) {
-                        Text("Add calories")
-                    }
-                    TextButton(onClick = { wellnessValue = ""; showWeightDialog = true }) {
-                        Text("Record weight")
-                    }
-                }
-                if (calorieEntries.isNotEmpty()) {
-                    Text("Recent food entries", style = MaterialTheme.typography.labelLarge)
-                    calorieEntries.take(3).forEach { entry ->
-                        Row {
-                            Text(entry.note.ifBlank { "Food entry" }, modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodySmall)
-                            Text(entry.value.toInt().toString() + " kcal",
-                                style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         Text("Habit trends", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(7.dp))
         if (habits.isEmpty()) {
             EmptyState("Your achievements start here", "As you log habits, you'll see their completion rates and schedule-aware streaks.")
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                items(habits, key = { it.id }) { habit ->
-                    val streak = HabitProgress.currentStreak(habit, history, today)
-                    val longest = HabitProgress.longestStreak(habit, history)
-                    val completedDays = history.count { summary ->
-                        val day = runCatching { LocalDate.parse(summary.date) }.getOrNull()
-                        day != null && day.dayOfWeek.value in habit.scheduleDays &&
-                            HabitProgress.isComplete(summary.habitTotals[habit.id] ?: 0, habit.target)
-                    }
-                    val expectedDays = history.count { summary ->
-                        val day = runCatching { LocalDate.parse(summary.date) }.getOrNull()
-                        day != null && day.dayOfWeek.value in habit.scheduleDays
-                    }
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                        modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+            habits.forEach { habit ->
+                val createdOn = runCatching { LocalDate.parse(habit.createdOn) }.getOrNull()
+                val expectedDates = dates.filter { date ->
+                    (createdOn == null || !date.isBefore(createdOn)) &&
+                        date.dayOfWeek.value in habit.scheduleDays
+                }
+                val values = expectedDates.map { date ->
+                    byDate[date.toString()]?.habitTotals?.get(habit.id) ?: 0
+                }
+                val loggedDays = values.count { it > 0 }
+                val reachedDays = if (habit.goalEnabled) {
+                    values.count { HabitProgress.isComplete(it, habit.target) }
+                } else loggedDays
+                val completionRate = if (expectedDates.isEmpty()) 0
+                    else (reachedDays * 100f / expectedDates.size).toInt()
+                val averageOnActiveDays = values.filter { it > 0 }.takeIf { it.isNotEmpty() }
+                    ?.average()?.let { kotlin.math.round(it).toInt() }
+                val streak = HabitProgress.currentStreak(habit, history, today)
+                val longest = HabitProgress.longestStreak(habit, history)
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(habit.title, style = MaterialTheme.typography.titleSmall)
-                                Text("Best: " + longest + " · " +
-                                    if (expectedDays == 0) "No scheduled data" else completedDays.toString() + "/" + expectedDays + " scheduled goals reached",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(habit.title, style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold)
+                                Text(habit.category, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(streak.toString() + "-day streak", style = MaterialTheme.typography.labelLarge,
+                            Text(
+                                if (expectedDates.isEmpty()) "—" else "$completionRate%",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(habit.accentColor)
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { completionRate / 100f },
+                            modifier = Modifier.fillMaxWidth().height(6.dp),
+                            color = Color(habit.accentColor)
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                when {
+                                    expectedDates.isEmpty() -> "No scheduled days in this period"
+                                    habit.goalEnabled -> "$reachedDays/${expectedDates.size} scheduled goals"
+                                    else -> "$loggedDays/${expectedDates.size} active days"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text("Current $streak · Best $longest",
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary)
+                        }
+                        if (habit.kind != HabitKind.CHECK || habit.trackingMode == TrackingMode.SESSION) {
+                            Text(
+                                averageOnActiveDays?.let { "Average on active days: $it ${habit.unit}" }
+                                    ?: "No amount logged in this period",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
         }
+        Spacer(Modifier.height(DaymarkSpacing.section))
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Sleep & rest", style = MaterialTheme.typography.titleLarge)
+                Text("Completed sessions in the selected $periodDays-day period.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Average night", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(averageNightDuration?.let { durationLabelForInsights(it) } ?: "—",
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("${nightSessionsInPeriod.size} sessions",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Nap time", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(durationLabelForInsights(totalNapDuration),
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("${napSessionsInPeriod.size} sessions",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (nightSessionsInPeriod.isEmpty() && napSessionsInPeriod.isEmpty()) {
+                    Text("No sleep records saved for this period yet.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Spacer(Modifier.height(DaymarkSpacing.section))
+        val todayCalories = calorieEntries.filter { it.date == today.toString() }.sumOf { it.value }
+        val sevenDayCalories = (6 downTo 0).map { offset ->
+            val date = today.minusDays(offset.toLong())
+            date to calorieEntries.filter { it.date == date.toString() }.sumOf { it.value }
+        }
+        val calorieRecent = calorieEntries.take(6)
+        val latestWeight = weightEntries.firstOrNull()
+        val weightDateStart = today.minusDays((weightRangeDays - 1).toLong())
+        val weightInRange = weightEntries.filter { entry ->
+            runCatching {
+                val date = LocalDate.parse(entry.date)
+                !date.isBefore(weightDateStart) && !date.isAfter(today)
+            }.getOrDefault(false)
+        }.sortedByDescending { it.date }
+        val weightUnit = latestWeight?.unit ?: "kg"
+        fun weightInDisplayUnit(entry: WellnessEntry): Double = when {
+            entry.unit == weightUnit -> entry.value
+            entry.unit == "lb" && weightUnit == "kg" -> entry.value * 0.45359237
+            entry.unit == "kg" && weightUnit == "lb" -> entry.value * 2.20462262
+            else -> entry.value
+        }
+        fun formatWeight(value: Double): String =
+            "%.1f %s".format(java.util.Locale.US, value, weightUnit)
+        fun formatDate(date: String): String =
+            runCatching { LocalDate.parse(date).format(DateTimeFormatter.ofPattern("EEE, d MMM")) }
+                .getOrDefault(date)
+
+        if (showCalories) {
+            val calorieMaximum = maxOf(
+                calorieGoalKcal.toDouble(),
+                sevenDayCalories.maxOfOrNull { it.second } ?: 0.0,
+                1.0
+            )
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.Fastfood, null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Calories", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text("Daily food intake", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { wellnessValue = ""; wellnessNote = ""; showCaloriesDialog = true }) {
+                            Text("Add entry")
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Today · " + today.format(DateTimeFormatter.ofPattern("d MMM")),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (todayCalories == 0.0) "—" else "%,d".format(java.util.Locale.US, todayCalories.toInt()) + " kcal",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (calorieGoalKcal > 0) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("Daily target", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("%,d kcal".format(java.util.Locale.US, calorieGoalKcal),
+                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            }
+                        } else {
+                            Text("No target set", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (calorieGoalKcal > 0) {
+                        LinearProgressIndicator(
+                            progress = { (todayCalories / calorieGoalKcal).toFloat().coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(8.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (todayCalories >= calorieGoalKcal) "Daily target reached"
+                                else "%,d kcal remaining".format(java.util.Locale.US,
+                                    (calorieGoalKcal - todayCalories).coerceAtLeast(0.0).toInt()),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { calorieGoalText = calorieGoalKcal.toString(); showCalorieGoalDialog = true }) {
+                                Text("Edit target")
+                            }
+                            TextButton(onClick = { onCalorieGoalChange(0) }) { Text("Disable") }
+                        }
+                    } else {
+                        TextButton(onClick = { calorieGoalText = ""; showCalorieGoalDialog = true }) {
+                            Text("Set daily target")
+                        }
+                    }
+
+                    Text("Last 7 days", style = MaterialTheme.typography.titleSmall)
+                    Row(
+                        Modifier.fillMaxWidth().height(100.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        sevenDayCalories.forEach { (date, value) ->
+                            Column(
+                                Modifier.weight(1f).fillMaxHeight(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom
+                            ) {
+                                Text(
+                                    if (value == 0.0) "—" else (value / 1000.0).let {
+                                        if (it >= 1.0) "%.1fk".format(java.util.Locale.US, it)
+                                        else value.toInt().toString()
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Box(
+                                    Modifier.width(20.dp).height(56.dp),
+                                    contentAlignment = Alignment.BottomCenter
+                                ) {
+                                    Box(
+                                        Modifier.fillMaxWidth()
+                                            .height(if (value <= 0.0) 3.dp else (value / calorieMaximum * 56.0).toFloat().coerceIn(5f, 56f).dp)
+                                            .background(
+                                                if (date == today) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.primaryContainer,
+                                                MaterialTheme.shapes.small
+                                            )
+                                    )
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    date.format(DateTimeFormatter.ofPattern("EEEEE")),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    Text("Recent entries", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    if (calorieRecent.isEmpty()) {
+                        Text("Your dated food entries will appear here.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh,
+                                MaterialTheme.shapes.small).padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("DATE", Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("MEAL / ENTRY", Modifier.weight(1.5f), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("KCAL", Modifier.weight(0.7f), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                        }
+                        calorieRecent.forEach { entry ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(formatDate(entry.date), Modifier.weight(0.9f),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(entry.note.ifBlank { "Food entry" }, Modifier.weight(1.5f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text("%,d".format(java.util.Locale.US, entry.value.toInt()),
+                                    Modifier.weight(0.7f), style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(DaymarkSpacing.grid))
+        }
+
+        if (showWeight) {
+            val chronologicalWeight = weightInRange.asReversed()
+            val weightValues = chronologicalWeight.map(::weightInDisplayUnit)
+            val minWeight = weightValues.minOrNull() ?: 0.0
+            val maxWeight = weightValues.maxOrNull() ?: 0.0
+            val weightSpread = (maxWeight - minWeight).coerceAtLeast(0.25)
+            val previousWeight = weightEntries.drop(1).firstOrNull()
+            val latestChange = if (latestWeight != null && previousWeight != null) {
+                weightInDisplayUnit(latestWeight) - weightInDisplayUnit(previousWeight)
+            } else null
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.MonitorWeight, null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Weight", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text("Dated body measurements", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { wellnessValue = ""; showWeightDialog = true }) {
+                            Text("Record")
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                latestWeight?.let { formatDate(it.date) } ?: "No measurement yet",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                latestWeight?.let { formatWeight(weightInDisplayUnit(it)) } ?: "—",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Since previous", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                latestChange?.let {
+                                    val sign = if (it > 0.0001) "+" else if (it < -0.0001) "−" else ""
+                                    sign + formatWeight(kotlin.math.abs(it))
+                                } ?: "Baseline",
+                                style = MaterialTheme.typography.titleMedium,
+                                // Direction is factual, not a positive/negative judgement.
+                                color = if (latestChange == null) MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    Text("History range", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        listOf(7, 30, 90).forEach { days ->
+                            FilterChip(
+                                selected = weightRangeDays == days,
+                                onClick = { onWeightRangeChange(days) },
+                                label = { Text("$days days") }
+                            )
+                        }
+                    }
+                    Text(
+                        "Showing measurements from " + weightDateStart.format(DateTimeFormatter.ofPattern("d MMM")) +
+                            " to " + today.format(DateTimeFormatter.ofPattern("d MMM yyyy")) +
+                            ". This changes the view only, not how often you record.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (weightValues.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Trend", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                formatWeight(minWeight) + " – " + formatWeight(maxWeight),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        val weightLineColor = MaterialTheme.colorScheme.primary
+                        Canvas(Modifier.fillMaxWidth().height(88.dp)) {
+                            val points = weightValues.mapIndexed { index, value ->
+                                val x = if (weightValues.size <= 1) size.width / 2f
+                                    else size.width * index / (weightValues.size - 1).toFloat()
+                                val normalized = ((value - minWeight) / weightSpread).toFloat().coerceIn(0f, 1f)
+                                val y = size.height * (0.88f - normalized * 0.72f)
+                                androidx.compose.ui.geometry.Offset(x, y)
+                            }
+                            points.zipWithNext().forEach { (from, to) ->
+                                drawLine(
+                                    color = weightLineColor,
+                                    start = from,
+                                    end = to,
+                                    strokeWidth = 3.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                            points.forEach { point ->
+                                drawCircle(weightLineColor, radius = 5.dp.toPx(), center = point)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(chronologicalWeight.first().date.let(::formatDate),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.weight(1f))
+                            Text(chronologicalWeight.last().date.let(::formatDate),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("Dated measurements", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Row(
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh,
+                                MaterialTheme.shapes.small).padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("DATE", Modifier.weight(1.1f), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("WEIGHT", Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("CHANGE", Modifier.weight(0.8f), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                        }
+                        weightInRange.take(8).forEachIndexed { index, entry ->
+                            val prior = weightInRange.getOrNull(index + 1)
+                            val delta = prior?.let { weightInDisplayUnit(entry) - weightInDisplayUnit(it) }
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(formatDate(entry.date), Modifier.weight(1.1f),
+                                    style = MaterialTheme.typography.bodySmall)
+                                Text(formatWeight(weightInDisplayUnit(entry)), Modifier.weight(0.9f),
+                                    style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    delta?.let {
+                                        val sign = if (it > 0.0001) "+" else if (it < -0.0001) "−" else ""
+                                        sign + "%.1f".format(java.util.Locale.US, kotlin.math.abs(it))
+                                    } ?: "—",
+                                    Modifier.weight(0.8f),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = when {
+                                        delta == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        delta > 0.0001 -> MaterialTheme.colorScheme.tertiary
+                                        delta < -0.0001 -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.End
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        }
+                    } else {
+                        Text(
+                            "No measurements in this range yet. Record your first weight to establish a dated baseline.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        "One reading is kept per date. Recording again today updates today's measurement.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+    }
+    if (showInsightsSettingsDialog) {
+        AlertDialog(
+            onDismissRequest = { showInsightsSettingsDialog = false },
+            title = { Text("Insights settings") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Calories", style = MaterialTheme.typography.titleMedium)
+                            Text("Show calorie tracking in Insights", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = showCalories, onCheckedChange = onShowCaloriesChange)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Weight", style = MaterialTheme.typography.titleMedium)
+                            Text("Show weight tracking in Insights", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = showWeight, onCheckedChange = onShowWeightChange)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showInsightsSettingsDialog = false }) { Text("Done") }
+            }
+        )
     }
     if (showCaloriesDialog) {
         AlertDialog(
@@ -694,6 +1184,13 @@ fun InsightsScreen(
 
 }
 
+private fun durationLabelForInsights(minutes: Long): String {
+    val safe = minutes.coerceAtLeast(0L)
+    val hours = safe / 60L
+    val remainder = safe % 60L
+    return if (hours == 0L) "${remainder}m" else "${hours}h ${remainder}m"
+}
+
 @Composable
 private fun MetricCard(title: String, value: String, subtitle: String, modifier: Modifier = Modifier) {
     Card(
@@ -717,21 +1214,25 @@ private fun MetricCard(title: String, value: String, subtitle: String, modifier:
 fun SettingsScreen(
     darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit,
-    sleepGoalHours: Int,
-    onSleepGoalChange: (Int) -> Unit,
-    napGoalMinutes: Int,
-    onNapGoalChange: (Int) -> Unit,
-    bedtimeGoal: String,
-    onBedtimeGoalChange: (String) -> Unit,
-    wakeTimeGoal: String,
-    onWakeTimeGoalChange: (String) -> Unit,
-    calorieGoalKcal: Int,
-    onCalorieGoalChange: (Int) -> Unit,
+    appearance: ThemeAppearance,
+    onAppearanceChange: (ThemeAppearance) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var calorieTargetText by rememberSaveable { mutableStateOf(calorieGoalKcal.toString()) }
-    Column(modifier = modifier.fillMaxSize().padding(18.dp)) {
+    var expandedSection by rememberSaveable { mutableStateOf("presets") }
+    var customName by rememberSaveable { mutableStateOf(appearance.customName) }
+    var customPrimary by rememberSaveable { mutableStateOf(appearance.customPrimary) }
+    var customSecondary by rememberSaveable { mutableStateOf(appearance.customSecondary) }
+    var customAccent by rememberSaveable { mutableStateOf(appearance.customAccent) }
+    var paletteError by rememberSaveable { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val themePreferences = remember(context) { context.getSharedPreferences("daymark_preferences", 0) }
+    var savedPalettes by remember {
+        mutableStateOf(themePreferences.getStringSet("theme_saved_palettes", emptySet()).orEmpty().toList().sorted())
+    }
+    val validHex = Regex("^#?[0-9a-fA-F]{6}$")
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = DaymarkSpacing.pageHorizontal)) {
+        Spacer(Modifier.height(DaymarkSpacing.pageTop))
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back") }
             Text("Settings", style = MaterialTheme.typography.headlineLarge)
@@ -758,52 +1259,285 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Sleep goal", style = MaterialTheme.typography.titleMedium)
-                Text(if (sleepGoalHours == 0) "Disabled" else sleepGoalHours.toString() + " hours per night",
-                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                Slider(value = sleepGoalHours.toFloat(), onValueChange = { onSleepGoalChange(it.toInt()) },
-                    valueRange = 0f..12f, steps = 11)
-                Text("0 disables the goal. 8 hours is the default; this changes the target, not your bedtime.",
+        Spacer(Modifier.height(DaymarkSpacing.grid))
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Appearance", style = MaterialTheme.typography.titleLarge)
+                val currentPaletteName = DaymarkPalettes.firstOrNull { it.id == appearance.presetId }?.name
+                    ?: if (appearance.presetId == "custom") appearance.customName else "Daymark"
+                Text("Current: " + currentPaletteName,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                HorizontalDivider(Modifier.padding(vertical = 10.dp))
-                Text("Nap goal", style = MaterialTheme.typography.titleMedium)
-                Text(if (napGoalMinutes == 0) "Disabled" else "$napGoalMinutes minutes per day",
-                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                Slider(value = napGoalMinutes.toFloat(), onValueChange = { onNapGoalChange((it / 5f).toInt() * 5) },
-                    valueRange = 0f..240f, steps = 47)
-                Text("Optional daily daytime-rest target.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                HorizontalDivider(Modifier.padding(vertical = 10.dp))
-                Text("Bedtime and wake-up targets", style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(value = bedtimeGoal, onValueChange = onBedtimeGoalChange,
-                    modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Bedtime · HH:mm (optional)") })
-                OutlinedTextField(value = wakeTimeGoal, onValueChange = onWakeTimeGoalChange,
-                    modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Wake-up · HH:mm (optional)") })
-                Text("These are personal targets only. Sleep tracking always records actual start and wake times.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                HorizontalDivider(Modifier.padding(vertical = 10.dp))
-                Text("Calorie target", style = MaterialTheme.typography.titleMedium)
-                Text(if (calorieGoalKcal == 0) "Disabled" else "$calorieGoalKcal kcal per day",
-                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                OutlinedTextField(value = calorieTargetText, onValueChange = {
-                    calorieTargetText = it.filter(Char::isDigit).take(5)
-                }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Daily kcal · 0 disables target") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                Text("Optional intake target. You can also change it from Insights.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = { onCalorieGoalChange(calorieTargetText.toIntOrNull()?.coerceIn(0, 6000) ?: 0) }) {
-                    Text("Save calorie target")
+                ThemeStudioSection(
+                    title = "Colour presets",
+                    expanded = expandedSection == "presets",
+                    onToggle = { expandedSection = if (expandedSection == "presets") "" else "presets" }
+                ) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DaymarkPalettes.forEach { preset ->
+                            FilterChip(
+                                selected = appearance.presetId == preset.id,
+                                onClick = { onAppearanceChange(appearance.copy(presetId = preset.id)) },
+                                label = { Text(preset.name) }
+                            )
+                        }
+                    }
+                }
+                ThemeStudioSection(
+                    title = "Gradients & styles",
+                    expanded = expandedSection == "styles",
+                    onToggle = { expandedSection = if (expandedSection == "styles") "" else "styles" }
+                ) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = appearance.mode == mode,
+                                onClick = { onAppearanceChange(appearance.copy(mode = mode)) },
+                                label = { Text(mode.title) }
+                            )
+                        }
+                    }
+                    Text("Intensity · " + (appearance.intensity * 100).toInt() + "%",
+                        style = MaterialTheme.typography.labelMedium)
+                    Slider(
+                        value = appearance.intensity,
+                        onValueChange = { onAppearanceChange(appearance.copy(intensity = it)) },
+                        valueRange = 0f..1f
+                    )
+                    Text("Gradient direction", style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ThemeGradientDirection.entries.forEach { direction ->
+                            FilterChip(
+                                selected = appearance.gradientDirection == direction,
+                                onClick = { onAppearanceChange(appearance.copy(gradientDirection = direction)) },
+                                label = { Text(direction.title) }
+                            )
+                        }
+                    }
+                    Text("Live gradient preview", style = MaterialTheme.typography.labelLarge)
+                    Box(
+                        Modifier.fillMaxWidth().height(84.dp)
+                            .clip(MaterialTheme.shapes.large)
+                            .background(LocalDaymarkGradients.current.hero)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "Daily goal progress",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "72% completed",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    currentPaletteName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+                ThemeStudioSection(
+                    title = "Dual-tone palettes",
+                    expanded = expandedSection == "dual",
+                    onToggle = { expandedSection = if (expandedSection == "dual") "" else "dual" }
+                ) {
+                    Text("Choose a coordinated pair, then use Dual-tone mode.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DaymarkPalettes.forEach { preset ->
+                            FilterChip(
+                                selected = appearance.presetId == preset.id && appearance.mode == ThemeMode.DUAL_TONE,
+                                onClick = {
+                                    onAppearanceChange(appearance.copy(presetId = preset.id, mode = ThemeMode.DUAL_TONE))
+                                },
+                                label = { Text(preset.name) }
+                            )
+                        }
+                    }
+                }
+                ThemeStudioSection(
+                    title = "Custom palette",
+                    expanded = expandedSection == "custom",
+                    onToggle = { expandedSection = if (expandedSection == "custom") "" else "custom" }
+                ) {
+                    OutlinedTextField(
+                        value = customName, onValueChange = { customName = it.take(32) },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Palette name") }
+                    )
+                    OutlinedTextField(
+                        value = customPrimary, onValueChange = { customPrimary = it.take(7); paletteError = null },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Primary · HEX") }
+                    )
+                    OutlinedTextField(
+                        value = customSecondary, onValueChange = { customSecondary = it.take(7); paletteError = null },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Secondary · HEX") }
+                    )
+                    OutlinedTextField(
+                        value = customAccent, onValueChange = { customAccent = it.take(7); paletteError = null },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Accent · HEX") }
+                    )
+                    if (listOf(customPrimary, customSecondary, customAccent).all(validHex::matches)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(customPrimary, customSecondary, customAccent).forEach { hex ->
+                                val normalized = if (hex.startsWith("#")) hex else "#$hex"
+                                Surface(
+                                    color = Color(android.graphics.Color.parseColor(normalized)),
+                                    shape = MaterialTheme.shapes.large,
+                                    modifier = Modifier.weight(1f).height(34.dp)
+                                ) {}
+                            }
+                        }
+                        val primaryColor = Color(android.graphics.Color.parseColor(if (customPrimary.startsWith("#")) customPrimary else "#$customPrimary"))
+                        val lighter = Color.White
+                        val darker = Color(0xFF171629)
+                        val lightContrast = (maxOf(lighter.luminance(), primaryColor.luminance()) + 0.05f) /
+                            (minOf(lighter.luminance(), primaryColor.luminance()) + 0.05f)
+                        val darkContrast = (maxOf(darker.luminance(), primaryColor.luminance()) + 0.05f) /
+                            (minOf(darker.luminance(), primaryColor.luminance()) + 0.05f)
+                        Text(
+                            if (maxOf(lightContrast, darkContrast) >= 4.5f) "Primary colour has readable text contrast."
+                            else "Low text contrast. Choose a lighter or darker primary colour.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (maxOf(lightContrast, darkContrast) >= 4.5f)
+                                MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                        )
+                    }
+                    paletteError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    TextButton(
+                        onClick = {
+                            if (listOf(customPrimary, customSecondary, customAccent).all(validHex::matches) && customName.isNotBlank()) {
+                                val primary = if (customPrimary.startsWith("#")) customPrimary else "#$customPrimary"
+                                val secondary = if (customSecondary.startsWith("#")) customSecondary else "#$customSecondary"
+                                val accent = if (customAccent.startsWith("#")) customAccent else "#$customAccent"
+                                val updated = appearance.copy(
+                                    presetId = "custom",
+                                    customName = customName.trim(),
+                                    customPrimary = primary,
+                                    customSecondary = secondary,
+                                    customAccent = accent
+                                )
+                                onAppearanceChange(updated)
+                                paletteError = null
+                            } else {
+                                paletteError = "Enter a name and three six-digit HEX colours."
+                            }
+                        }
+                    ) { Text("Apply custom palette") }
+                    TextButton(
+                        onClick = {
+                            if (listOf(customPrimary, customSecondary, customAccent).all(validHex::matches) && customName.isNotBlank()) {
+                                val primary = if (customPrimary.startsWith("#")) customPrimary else "#$customPrimary"
+                                val secondary = if (customSecondary.startsWith("#")) customSecondary else "#$customSecondary"
+                                val accent = if (customAccent.startsWith("#")) customAccent else "#$customAccent"
+                                val entry = listOf(customName.trim(), primary, secondary, accent).joinToString("|")
+                                savedPalettes = (savedPalettes.filterNot { it.substringBefore("|") == customName.trim() } + entry).sorted()
+                                themePreferences.edit().putStringSet("theme_saved_palettes", savedPalettes.toSet()).apply()
+                                onAppearanceChange(appearance.copy(
+                                    presetId = "custom", customName = customName.trim(),
+                                    customPrimary = primary, customSecondary = secondary, customAccent = accent
+                                ))
+                                paletteError = null
+                            } else {
+                                paletteError = "Enter a name and three six-digit HEX colours."
+                            }
+                        }
+                    ) { Text("Save palette") }
+                    if (savedPalettes.isEmpty()) {
+                        Text("No saved custom palettes yet.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text("Saved palettes", style = MaterialTheme.typography.labelLarge)
+                        savedPalettes.forEach { entry ->
+                            val parts = entry.split("|")
+                            if (parts.size == 4) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(parts[0], Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1)
+                                    TextButton(onClick = {
+                                        customName = parts[0]
+                                        customPrimary = parts[1]
+                                        customSecondary = parts[2]
+                                        customAccent = parts[3]
+                                        onAppearanceChange(appearance.copy(
+                                            presetId = "custom", customName = parts[0],
+                                            customPrimary = parts[1], customSecondary = parts[2], customAccent = parts[3]
+                                        ))
+                                    }) { Text("Use") }
+                                    TextButton(onClick = {
+                                        savedPalettes = savedPalettes.filterNot { it == entry }
+                                        themePreferences.edit().putStringSet("theme_saved_palettes", savedPalettes.toSet()).apply()
+                                    }) { Text("Delete") }
+                                }
+                            }
+                        }
+                    }
+                }
+                ThemeStudioSection(
+                    title = "Advanced controls",
+                    expanded = expandedSection == "advanced",
+                    onToggle = { expandedSection = if (expandedSection == "advanced") "" else "advanced" }
+                ) {
+                    Text("Theme changes preview immediately. Your current palette is saved on this device.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = {
+                        onAppearanceChange(ThemeAppearance())
+                        customName = "My palette"
+                        customPrimary = "#5055C8"
+                        customSecondary = "#B94F83"
+                        customAccent = "#B66C20"
+                    }) { Text("Restore Daymark default") }
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(DaymarkSpacing.grid))
         Text("Daymark · 0.4.0", style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(DaymarkSpacing.pageTop))
+    }
+}
+
+@Composable
+private fun ThemeStudioSection(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Icon(
+                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = if (expanded) "Collapse $title" else "Expand $title"
+            )
+        }
+        if (expanded) {
+            Column(
+                Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) { content() }
+        }
+        HorizontalDivider()
     }
 }
 
@@ -831,7 +1565,14 @@ private fun LegendDot(color: Color, label: String) {
 }
 
 fun habitIcon(key: String): ImageVector = when (key) {
+    "check" -> Icons.Outlined.CheckCircle
+    "star" -> Icons.Outlined.StarOutline
+    "flag" -> Icons.Outlined.Flag
+    "target" -> Icons.Outlined.GpsFixed
     "heart", "pulse" -> Icons.Outlined.FavoriteBorder
+    "scale" -> Icons.Outlined.MonitorWeight
+    "pill" -> Icons.Outlined.Medication
+    "thermometer" -> Icons.Outlined.DeviceThermostat
     "brain" -> Icons.Outlined.Psychology
     "eye" -> Icons.Outlined.Visibility
     "droplet", "water" -> Icons.Outlined.WaterDrop

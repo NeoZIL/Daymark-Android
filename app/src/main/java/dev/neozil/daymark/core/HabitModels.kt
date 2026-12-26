@@ -32,6 +32,8 @@ data class HabitRecord(
     val countsTowardDailyGoal: Boolean = true,
     val scheduleDays: List<Int> = (1..7).toList(),
     val widgetLayout: WidgetLayout = WidgetLayout.EXPRESSIVE,
+    val widgetRows: Float = 1f,
+    val widgetColumns: Int = 1,
     val progressStyle: ProgressStyle = ProgressStyle.DOTTED_RING,
     val measurementFrequency: MeasurementFrequency = MeasurementFrequency.DAILY
 )
