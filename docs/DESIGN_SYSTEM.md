@@ -109,3 +109,29 @@ The detailed approved execution contract is [Implementation Blueprint 0.4.1](IMP
 - Tap/long-press surfaces cover the intended card/row body; embedded actions and overflow controls remain independent.
 - Bound press indication to the actual rounded component shape. Do not remove ripple feedback to hide a square artefact.
 - Preserve 48dp touch-target intent, labels, focus/keyboard interaction, TalkBack semantics and reduced-motion behaviour.
+
+
+## 0.4.2 daily-use reliability and colour editing
+
+The binding execution and acceptance specification is [Implementation Blueprint 0.4.2](IMPLEMENTATION_BLUEPRINT_0.4.2.md).
+
+### Shape-safe section interactions
+- Use a Material 3 interactive surface whose shape matches the visible Settings section header.
+- Bound press indication to that shape. No rectangular state layer may extend outside the rounded header.
+- Keep a transient, purposeful press response; do not disable all indication or leave a permanent gray rectangle when a section is expanded.
+- Apply the same reusable component to all Appearance section headers and audit other custom clickable rows.
+
+### Custom colour editor
+- Use a native Compose/M3 colour-picker surface for Primary, Secondary and Accent roles.
+- Provide hue selection, saturation/value selection, alpha/opacity over a checkerboard, live preview and RGB/HSV/HEX numeric entry.
+- Keep one canonical ARGB state; every control updates the others bidirectionally.
+- Validate and clamp numeric input, preserve alpha, and prevent invalid HEX from being applied.
+- Show contrast based on the composited colour on the actual Daymark surface.
+- Persist named palettes as structured records and preserve existing presets/saved palettes during migration.
+- The picker must be accessible without requiring a precise colour-wheel gesture: numeric fields and sliders remain available.
+
+### Daily-use data integrity
+- Treat local committed storage, not an in-memory UI state, as the source of truth.
+- Do not show “Saved” until the write transaction commits.
+- Failed writes retain the previous committed data and expose a clear retry path.
+- Complete backup/restore, pre-migration snapshots, transaction safety, schema migrations and process-death validation before the app is considered ready for daily-use reliance.
