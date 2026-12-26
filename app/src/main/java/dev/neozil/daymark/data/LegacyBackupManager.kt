@@ -80,14 +80,19 @@ object LegacyBackupManager {
                 throw IOException("Backup verification failed: the saved file does not match the generated archive.")
             }
 
-            val verifiedAt = System.currentTimeMillis()
-            val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-            if (!preferences.edit().putLong("data_last_verified_backup_at", verifiedAt).commit()) {
-                throw IOException("The backup file was verified, but the local backup timestamp could not be saved.")
-            }
-
             val manifest = ZipFile(archive).use { zip ->
                 JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().use { it.readText() })
+            }
+            val verifiedAt = System.currentTimeMillis()
+            val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+            val metadataSaved = preferences.edit()
+                .putLong("data_last_verified_backup_at", verifiedAt)
+                .putString("data_last_verified_backup_source_fingerprint", manifest.getString("sourceFingerprint"))
+                .putString("data_last_verified_backup_archive_sha256", actualHash)
+                .putString("data_last_verified_backup_uri", destination.toString())
+                .commit()
+            if (!metadataSaved) {
+                throw IOException("The backup file was verified, but the local backup verification record could not be saved.")
             }
             return BackupExportSummary(
                 archiveBytes = byteCount,
@@ -111,15 +116,18 @@ object LegacyBackupManager {
         val appContext = context.applicationContext
         val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
-        // Synchronize pending apply() writes before snapshotting the preference values.
+        // Synchronize pending apply() writes before snapshotting user preferences.
         if (!preferences.edit().commit()) {
             throw IOException("Unable to flush app preferences before backup.")
         }
+        val userPreferences = preferences.all.filterKeys { !it.startsWith("data_last_verified_backup_") }
 
         val snapshots = mutableListOf<Snapshot>()
         for (databaseName in databaseNames) {
             val source = appContext.getDatabasePath(databaseName)
-            if (!source.exists()) continue
+            if (!source.exists()) {
+                throw IOException("The required Daymark database $databaseName is missing. No partial backup was created.")
+            }
             if (!source.isFile || source.length() <= 0L) {
                 throw IOException("The local database $databaseName is empty or unreadable. No backup was created.")
             }
@@ -147,8 +155,9 @@ object LegacyBackupManager {
             throw IOException("No Daymark databases were found. The app data was not changed.")
         }
 
-        val preferencesBytes = encodePreferences(preferences.all).toByteArray(Charsets.UTF_8)
+        val preferencesBytes = encodePreferences(userPreferences).toByteArray(Charsets.UTF_8)
         val preferencesHash = sha256(preferencesBytes)
+        val sourceFingerprint = buildSourceFingerprint(snapshots, preferencesHash)
         val totalTables = snapshots.sumOf { it.tableCounts.size }
         val totalRecords = snapshots.sumOf { it.recordCount }
         val manifest = JSONObject().apply {
@@ -169,7 +178,8 @@ object LegacyBackupManager {
             put("databaseCount", snapshots.size)
             put("tableCount", totalTables)
             put("recordCount", totalRecords)
-            put("preferencesEntryCount", preferences.all.size)
+            put("preferencesEntryCount", userPreferences.size)
+            put("sourceFingerprint", sourceFingerprint)
             put("checksumAlgorithm", "SHA-256")
             put("databases", JSONArray().apply {
                 snapshots.forEach { snapshot ->
@@ -214,6 +224,46 @@ object LegacyBackupManager {
             if (error is IOException) throw error
             throw IOException("The Daymark backup archive could not be created or verified.", error)
         }
+    }
+
+    /**
+     * Recomputes the fingerprint after all legacy helpers have been closed.
+     * Backup metadata keys are excluded so recording a verified backup cannot
+     * invalidate its own source fingerprint.
+     */
+    internal fun currentSourceFingerprint(context: Context): String {
+        val appContext = context.applicationContext
+        val snapshots = databaseNames.map { name ->
+            val file = appContext.getDatabasePath(name)
+            if (!file.exists() || !file.isFile || file.length() <= 0L) {
+                throw IOException("Required legacy database $name is missing.")
+            }
+            val wal = File(file.parentFile, file.name + "-wal")
+            val journal = File(file.parentFile, file.name + "-journal")
+            if ((wal.exists() && wal.length() > 0L) || (journal.exists() && journal.length() > 0L)) {
+                throw IOException("Legacy database $name is not quiescent. Close the app's database handles before migration.")
+            }
+            val schemaAndCounts = inspectDatabase(file)
+            Snapshot(
+                name = name,
+                file = file,
+                schemaVersion = schemaAndCounts.first,
+                tableCounts = schemaAndCounts.second,
+                sha256 = sha256(FileInputStream(file))
+            )
+        }
+        val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+        val userValues = preferences.all.filterKeys { !it.startsWith("data_last_verified_backup_") }
+        val preferenceHash = sha256(encodePreferences(userValues).toByteArray(Charsets.UTF_8))
+        return buildSourceFingerprint(snapshots, preferenceHash)
+    }
+
+    private fun buildSourceFingerprint(snapshots: List<Snapshot>, preferencesHash: String): String {
+        val canonical = buildString {
+            snapshots.sortedBy { it.name }.forEach { append(it.name).append(':').append(it.sha256).append('\\n') }
+            append("preferences:").append(preferencesHash)
+        }
+        return sha256(canonical.toByteArray(Charsets.UTF_8))
     }
 
     private fun inspectDatabase(file: File): Pair<Int, Map<String, Long>> {
