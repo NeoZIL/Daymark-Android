@@ -1023,10 +1023,14 @@ private fun SleepSettingsDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Include sleep in daily goal", style = MaterialTheme.typography.titleSmall)
-                        Text("Nightly progress contributes to Today's Progress.",
+                        Text("Sleep and nap progress contribute to Today's Progress.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(checked = include, onCheckedChange = { include = it }, enabled = goal.toInt() > 0)
+                    Switch(
+                        checked = include,
+                        onCheckedChange = { include = it },
+                        enabled = goal.toInt() > 0 || napGoal.toInt() > 0
+                    )
                 }
                 Text("Sleep card density", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1047,8 +1051,10 @@ private fun SleepSettingsDialog(
                 if (!validBedtime || !validWake) {
                     validationError = "Enter times in 24-hour HH:mm format, for example 22:30."
                 } else {
-                    onSave(goal.toInt(), napGoal.toInt(), bedtime.trim(), wakeTime.trim(),
-                        include && goal.toInt() > 0, compact)
+                    onSave(
+                        goal.toInt(), napGoal.toInt(), bedtime.trim(), wakeTime.trim(),
+                        include && (goal.toInt() > 0 || napGoal.toInt() > 0), compact
+                    )
                 }
             }) { Text("Save settings") }
         },
