@@ -102,6 +102,8 @@ import dev.neozil.daymark.ui.screens.SettingsScreen
 import dev.neozil.daymark.ui.screens.TodayScreen
 import dev.neozil.daymark.ui.screens.habitIcon
 import dev.neozil.daymark.ui.theme.DaymarkTheme
+import dev.neozil.daymark.ui.theme.ThemeAppearance
+import dev.neozil.daymark.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -121,15 +123,48 @@ private enum class Destination(val label: String, val icon: ImageVector, val vis
 
 @Composable
 fun DaymarkRoot() {
+    val context = LocalContext.current
     val systemDarkTheme = isSystemInDarkTheme()
+    val preferences = remember(context) {
+        context.getSharedPreferences("daymark_preferences", 0)
+    }
     var darkTheme by rememberSaveable { mutableStateOf(systemDarkTheme) }
-    DaymarkTheme(darkTheme = darkTheme) {
-        DaymarkApp(darkTheme = darkTheme, onDarkThemeChange = { darkTheme = it })
+    var appearance by remember {
+        mutableStateOf(
+            ThemeAppearance(
+                presetId = preferences.getString("theme_preset", "daymark") ?: "daymark",
+                mode = ThemeMode.fromKey(preferences.getString("theme_mode", "gradient") ?: "gradient"),
+                intensity = preferences.getFloat("theme_intensity", 0.28f),
+                customName = preferences.getString("theme_custom_name", "My palette") ?: "My palette",
+                customPrimary = preferences.getString("theme_custom_primary", "#5055C8") ?: "#5055C8",
+                customSecondary = preferences.getString("theme_custom_secondary", "#B94F83") ?: "#B94F83",
+                customAccent = preferences.getString("theme_custom_accent", "#B66C20") ?: "#B66C20"
+            )
+        )
+    }
+    DaymarkTheme(darkTheme = darkTheme, appearance = appearance) {
+        DaymarkApp(
+            darkTheme = darkTheme,
+            onDarkThemeChange = { darkTheme = it },
+            themeAppearance = appearance,
+            onThemeAppearanceChange = { updated ->
+                appearance = updated
+                preferences.edit()
+                    .putString("theme_preset", updated.presetId)
+                    .putString("theme_mode", updated.mode.key)
+                    .putFloat("theme_intensity", updated.intensity)
+                    .putString("theme_custom_name", updated.customName)
+                    .putString("theme_custom_primary", updated.customPrimary)
+                    .putString("theme_custom_secondary", updated.customSecondary)
+                    .putString("theme_custom_accent", updated.customAccent)
+                    .apply()
+            }
+        )
     }
 }
 
 @Composable
-private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit) {
+private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, themeAppearance: ThemeAppearance, onThemeAppearanceChange: (ThemeAppearance) -> Unit) {
     val context = LocalContext.current
     val store = remember(context) { HabitStore(context.applicationContext) }
     val sleepStore = remember(context) { SleepStore(context.applicationContext) }
@@ -301,7 +336,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         bottomBar = {
             Column(
                 modifier = Modifier.fillMaxWidth()
@@ -530,11 +565,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
             Destination.SETTINGS -> SettingsScreen(
                 darkTheme = darkTheme,
                 onDarkThemeChange = onDarkThemeChange,
-                calorieGoalKcal = calorieGoalKcal,
-                onCalorieGoalChange = { value ->
-                    calorieGoalKcal = value.coerceIn(0, 6000)
-                    preferences.edit().putInt("calorie_goal_kcal", calorieGoalKcal).apply()
-                },
+                appearance = themeAppearance,
+                onAppearanceChange = onThemeAppearanceChange,
                 onBack = { destinationName = previousDestinationName },
                 modifier = screenModifier
             )
