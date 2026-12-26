@@ -2,6 +2,7 @@ package dev.neozil.daymark.core
 
 import java.time.LocalDate
 import java.util.Locale
+import kotlin.math.roundToInt
 
 enum class TrackingMode(val key: String) {
     CHECK_IN("check_in"), COUNTER("counter"), AMOUNT("amount"), SESSION("session"), MEASUREMENT("measurement");
@@ -90,7 +91,7 @@ object DailyGoalProgress {
         return DailyGoalStatus(
             eligibleCount = safeItems.size,
             completedCount = completed,
-            percent = (average * 100.0).toInt().coerceIn(0, 100)
+            percent = (average * 100.0).roundToInt().coerceIn(0, 100)
         )
     }
 }

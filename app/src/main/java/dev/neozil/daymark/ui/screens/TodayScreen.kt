@@ -272,7 +272,7 @@ fun TodayScreen(
                         shape = CircleShape
                     ) {
                         Text(
-                            "${contribution.title} ${(contribution.progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                            "${contribution.title} ${(contribution.progress.coerceIn(0f, 1f) * 100f).let { kotlin.math.roundToInt(it) }}%",
                             Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface
@@ -769,9 +769,6 @@ private fun SleepTrackerCard(
     val firstNightSession = nightSessions.minByOrNull { it.startAt }
     val lastNightMinutes = if (summaryWakeDate == null) 0L else nightSessions.sumOf {
         SleepTracking.nightMinutesForWakeDate(it, summaryWakeDate, zone, nowMillis)
-    }
-    val lastNightRecordedMinutes = nightSessions.sumOf {
-        SleepTracking.durationMinutes(it, nowMillis)
     }
     val todayNaps = sessions.filter { it.kind == SleepKind.NAP }
         .filter { SleepTracking.sessionDate(it, zone) == today }
