@@ -50,6 +50,9 @@ jobs:
           gradle --no-daemon :app:testDebugUnitTest
           gradle --no-daemon :app:assembleDebug :app:assembleRelease
 
+      - name: Compile Android UI regression tests
+        run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
+
       # Emulator boot is noisy and resource-intensive on hosted runners.
       # Run these device-level tests for PRs and explicit manual verification,
       # not on every small branch push.
