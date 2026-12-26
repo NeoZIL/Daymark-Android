@@ -787,7 +787,7 @@ private fun HabitEditorDialog(
                     val visibleSymbols = if (showAllSymbols) HabitSymbolLibrary.search(symbolSearch)
                         else HabitSymbolLibrary.search(symbolSearch).take(12)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        visibleSymbols.chunked(6).forEach { row ->
+                        visibleSymbols.chunked(5).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 row.forEach { symbol ->
                                     FilterChip(

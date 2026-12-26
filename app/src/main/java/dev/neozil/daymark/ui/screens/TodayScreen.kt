@@ -670,6 +670,7 @@ private fun SleepTrackerCard(
     var editError by remember { mutableStateOf<String?>(null) }
     var savingEdit by remember { mutableStateOf(false) }
     var showSleepSettings by remember { mutableStateOf(false) }
+    var showAllHistory by rememberSaveable { mutableStateOf(false) }
     val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
     val today = now.toLocalDate()
     val yesterday = today.minusDays(1)
@@ -832,23 +833,39 @@ private fun SleepTrackerCard(
                     modifier = Modifier.fillMaxWidth().height(5.dp),
                     color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
-            val recent = sessions.filter { it.endAt != null && SleepTracking.durationMinutes(it, nowMillis) >= 1 }
-                .sortedByDescending { it.startAt }.take(4)
+            val allRecent = sessions.filter {
+                it.endAt != null && SleepTracking.durationMinutes(it, nowMillis) >= 1
+            }.sortedByDescending { it.startAt }
+            val initialHistoryLimit = if (compactCard) 2 else 4
+            val recent = allRecent.take(if (showAllHistory) 8 else initialHistoryLimit)
             if (recent.isNotEmpty()) {
-                Spacer(Modifier.height(15.dp))
-                Text("Recent sleep history", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer)
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Recent sleep history", style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Spacer(Modifier.weight(1f))
+                    if (allRecent.size > initialHistoryLimit) {
+                        TextButton(
+                            onClick = { showAllHistory = !showAllHistory },
+                            contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
+                        ) {
+                            Text(if (showAllHistory) "Show less" else "See all")
+                        }
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
                 recent.forEach { session ->
                     val date = SleepTracking.sessionDate(session, zone).format(DateTimeFormatter.ofPattern("d MMM"))
                     val start = Instant.ofEpochMilli(session.startAt).atZone(zone).format(timeFormat)
                     val end = Instant.ofEpochMilli(session.endAt!!).atZone(zone).format(timeFormat)
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (session.kind == SleepKind.NIGHT_SLEEP) "Night sleep" else "Nap / rest",
                             modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(date + " · " + start + " – " + end, style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.76f))
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.76f),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.width(4.dp))
                         Text(durationLabel(SleepTracking.durationMinutes(session, nowMillis)),
                             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
@@ -879,7 +896,8 @@ private fun SleepTrackerCard(
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Delete session", color = MaterialTheme.colorScheme.error) },
-                                    leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+                                    leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null,
+                                        tint = MaterialTheme.colorScheme.error) },
                                     onClick = {
                                         sessionMenuExpanded = false
                                         onDeleteSession(session)
