@@ -74,10 +74,11 @@ class LegacyRoomImporter(
             throw LegacyImportException("A verified backup is required before import.")
         }
 
-        try {
-            val manifest = LegacyBackupManager.verifyLastBackup(app)
-            if (!manifest.optString("sourceFingerprint").equals(expectedFingerprint, ignoreCase = true)) {
-                throw LegacyImportException("The external backup manifest does not match the saved migration fingerprint.")
+        val backupManifest = try {
+            LegacyBackupManager.verifyLastBackup(app).also { manifest ->
+                if (!manifest.optString("sourceFingerprint").equals(expectedFingerprint, ignoreCase = true)) {
+                    throw LegacyImportException("The external backup manifest does not match the saved migration fingerprint.")
+                }
             }
         } catch (error: Exception) {
             if (error is LegacyImportException) throw error
@@ -103,6 +104,7 @@ class LegacyRoomImporter(
         }
 
         val snapshot = readSnapshot(app)
+        verifyManifestParity(backupManifest, snapshot)
         val currentCounts = currentTargetCounts()
         val existingFingerprint = target.migrationMetadata().get(MIGRATION_FINGERPRINT_KEY)
 
@@ -273,6 +275,104 @@ class LegacyRoomImporter(
         }
     }
 
+    private fun requireSupportedVersion(
+        database: SQLiteDatabase,
+        fileName: String,
+        supported: IntRange
+    ): Int {
+        val version = database.version
+        if (version !in supported) {
+            throw LegacyImportException(
+                "Unsupported $fileName schema version $version. Supported versions are ${supported.first}–${supported.last}; no data was imported."
+            )
+        }
+        return version
+    }
+
+    /**
+     * The backup manifest describes every user table and row count in the four legacy
+     * files. Require an exact table/count/version match with the rows we map into Room.
+     * This prevents a future/unknown table or schema from being silently omitted.
+     */
+    private fun verifyManifestParity(manifest: JSONObject, snapshot: LegacySnapshot) {
+        val expectedTables = mapOf(
+            "databases/daymark.db" to mapOf(
+                "habits" to snapshot.habits.size.toLong(),
+                "habit_logs" to snapshot.logs.size.toLong()
+            ),
+            "databases/daymark_sleep.db" to mapOf(
+                "sleep_sessions" to snapshot.sleep.size.toLong()
+            ),
+            "databases/daymark_activity_sessions.db" to mapOf(
+                "activity_sessions" to snapshot.activity.size.toLong()
+            ),
+            "databases/daymark_wellness.db" to mapOf(
+                "wellness_entries" to snapshot.wellness.size.toLong()
+            )
+        )
+        val databaseEntries = manifest.optJSONArray("databases")
+            ?: throw LegacyImportException("The backup manifest does not contain a database inventory.")
+        if (databaseEntries.length() != expectedTables.size ||
+            manifest.optInt("databaseCount", -1) != expectedTables.size
+        ) {
+            throw LegacyImportException("The backup must contain exactly four supported Daymark databases.")
+        }
+
+        var totalRows = 0L
+        val seenFiles = mutableSetOf<String>()
+        for (index in 0 until databaseEntries.length()) {
+            val entry = databaseEntries.getJSONObject(index)
+            val file = entry.getString("file")
+            if (!seenFiles.add(file)) {
+                throw LegacyImportException("The backup manifest contains a duplicate database entry: $file.")
+            }
+            val mappedTables = expectedTables[file]
+                ?: throw LegacyImportException("The backup contains an unsupported database file: $file.")
+            val sourceName = file.removePrefix("databases/")
+            val expectedVersion = snapshot.versions[sourceName]
+                ?: throw LegacyImportException("The source schema version for $sourceName is missing.")
+            if (entry.optInt("schemaVersion", -1) != expectedVersion) {
+                throw LegacyImportException("The schema version for $sourceName changed after the backup was created.")
+            }
+
+            val tableCounts = entry.optJSONObject("tables")
+                ?: throw LegacyImportException("The backup manifest is missing table counts for $sourceName.")
+            val actualTableNames = mutableSetOf<String>()
+            val keys = tableCounts.keys()
+            while (keys.hasNext()) actualTableNames += keys.next()
+            if (actualTableNames != mappedTables.keys) {
+                throw LegacyImportException(
+                    "The $sourceName database contains tables this importer does not understand. No data was imported."
+                )
+            }
+
+            var databaseRows = 0L
+            mappedTables.forEach { (table, expectedCount) ->
+                val manifestCount = tableCounts.optLong(table, -1L)
+                if (manifestCount != expectedCount) {
+                    throw LegacyImportException(
+                        "The row count for $sourceName/$table differs from the backup manifest. No data was imported."
+                    )
+                }
+                databaseRows += manifestCount
+            }
+            if (entry.optLong("recordCount", -1L) != databaseRows) {
+                throw LegacyImportException("The total record count for $sourceName is inconsistent.")
+            }
+            totalRows += databaseRows
+        }
+
+        if (seenFiles != expectedTables.keys) {
+            throw LegacyImportException("The backup manifest is missing one or more required Daymark databases.")
+        }
+        if (manifest.optLong("recordCount", -1L) != totalRows) {
+            throw LegacyImportException("The overall record count in the backup manifest is inconsistent.")
+        }
+        if (manifest.optInt("preferencesEntryCount", -1) != snapshot.appPreferences.size) {
+            throw LegacyImportException("The saved preference count differs from the backup manifest.")
+        }
+    }
+
     private fun readSnapshot(app: Context): LegacySnapshot {
         val databaseNames = listOf(
             "daymark.db",
@@ -284,7 +384,7 @@ class LegacyRoomImporter(
 
         val habitDb = openReadOnly(app.getDatabasePath(databaseNames[0]))
         val (habits, logs) = habitDb.use { db ->
-            versions[databaseNames[0]] = db.version
+            versions[databaseNames[0]] = requireSupportedVersion(db, databaseNames[0], 1..4)
             val mappedHabits = db.rawQuery("SELECT * FROM habits ORDER BY id ASC", null).use { cursor ->
                 buildList {
                     while (cursor.moveToNext()) {
@@ -358,7 +458,7 @@ class LegacyRoomImporter(
 
         val sleepDb = openReadOnly(app.getDatabasePath(databaseNames[1]))
         val sleep = sleepDb.use { db ->
-            versions[databaseNames[1]] = db.version
+            versions[databaseNames[1]] = requireSupportedVersion(db, databaseNames[1], 1..3)
             var active = 0
             db.rawQuery("SELECT * FROM sleep_sessions ORDER BY id ASC", null).use { cursor ->
                 buildList {
@@ -392,7 +492,7 @@ class LegacyRoomImporter(
 
         val activityDb = openReadOnly(app.getDatabasePath(databaseNames[2]))
         val activity = activityDb.use { db ->
-            versions[databaseNames[2]] = db.version
+            versions[databaseNames[2]] = requireSupportedVersion(db, databaseNames[2], 1..1)
             val activeByHabit = mutableSetOf<String>()
             db.rawQuery("SELECT * FROM activity_sessions ORDER BY id ASC", null).use { cursor ->
                 buildList {
@@ -424,7 +524,7 @@ class LegacyRoomImporter(
 
         val wellnessDb = openReadOnly(app.getDatabasePath(databaseNames[3]))
         val wellness = wellnessDb.use { db ->
-            versions[databaseNames[3]] = db.version
+            versions[databaseNames[3]] = requireSupportedVersion(db, databaseNames[3], 1..1)
             db.rawQuery("SELECT * FROM wellness_entries ORDER BY id ASC", null).use { cursor ->
                 buildList {
                     while (cursor.moveToNext()) {
