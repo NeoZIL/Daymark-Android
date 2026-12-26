@@ -421,7 +421,7 @@ private fun HabitProgressCard(
     val compact = heightUnits <= 1f
     val complete = habit.goalEnabled && HabitProgress.isComplete(total, habit.target)
     val ratio = if (habit.goalEnabled) HabitProgress.progressRatio(total, habit.target) else 0f
-    val shape = when (habit.widgetLayout) {
+    val shape = if (isTickOncePill) CircleShape else when (habit.widgetLayout) {
         WidgetLayout.EXPRESSIVE -> MaterialTheme.shapes.extraLarge
         WidgetLayout.COMPACT -> MaterialTheme.shapes.large
         WidgetLayout.MINIMAL -> MaterialTheme.shapes.medium
@@ -907,9 +907,6 @@ private fun SleepTrackerCard(
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.76f),
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.width(4.dp))
-                        Text(durationLabel(SleepTracking.durationMinutes(session, nowMillis)),
-                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer)
                         var sessionMenuExpanded by remember(session.id) { mutableStateOf(false) }
                         Box {
                             IconButton(onClick = { sessionMenuExpanded = true }, modifier = Modifier.size(32.dp)) {
