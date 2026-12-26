@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -843,7 +844,7 @@ private fun HabitEditorDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Timer, null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Outlined.AccessTime, null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     "Start and stop whenever you like. Daymark saves the elapsed minutes and dated sessions without judging them against a goal.",
