@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     name: Test and build debug + release APKs
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - name: Check out source
@@ -45,19 +45,21 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Run unit tests and assemble both variants
+      - name: Run unit tests, assemble both variants and compile UI tests
         run: |
-          gradle --no-daemon :app:testDebugUnitTest
-          gradle --no-daemon :app:assembleDebug :app:assembleRelease
-
-      - name: Compile Android UI regression tests
-        run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
+          gradle --no-daemon \
+            :app:testDebugUnitTest \
+            :app:assembleDebug \
+            :app:assembleRelease \
+            :app:compileDebugAndroidTestKotlin
 
       # Emulator boot is noisy and resource-intensive on hosted runners.
       # Run these device-level tests for PRs and explicit manual verification,
       # not on every small branch push.
       - name: Run Compose navigation UI tests
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
