@@ -51,6 +51,41 @@ object SleepTracking {
         return if (overlapEnd <= overlapStart) 0L else (overlapEnd - overlapStart) / 60_000L
     }
 
+    /**
+     * Classify an automatically-started session from the full recorded interval.
+     * A session is night sleep when at least one hour and at least half of its
+     * duration falls inside a 20:00–08:00 sleep window.
+     */
+    fun classifyCompletedInterval(
+        startAt: Long,
+        endAt: Long,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): SleepKind {
+        if (!validCompletedInterval(startAt, endAt)) return classify(startAt, zoneId)
+
+        val session = SleepSession(-1L, startAt, endAt, SleepKind.NIGHT_SLEEP)
+        val startDate = Instant.ofEpochMilli(startAt).atZone(zoneId).toLocalDate()
+        val endDate = Instant.ofEpochMilli(endAt).atZone(zoneId).toLocalDate()
+        var wakeDate = startDate
+        var bestNightOverlap = 0L
+        val lastWakeDate = endDate.plusDays(1)
+
+        while (!wakeDate.isAfter(lastWakeDate)) {
+            bestNightOverlap = maxOf(
+                bestNightOverlap,
+                nightMinutesForWakeDate(session, wakeDate, zoneId, endAt)
+            )
+            wakeDate = wakeDate.plusDays(1)
+        }
+
+        val duration = (endAt - startAt) / 60_000L
+        return if (bestNightOverlap >= 60L && bestNightOverlap * 2L >= duration) {
+            SleepKind.NIGHT_SLEEP
+        } else {
+            SleepKind.NAP
+        }
+    }
+
     /** Night sleep is attached to the wake-up date, and only the night-window overlap counts toward its goal. */
     fun nightMinutes(session: SleepSession, zoneId: ZoneId = ZoneId.systemDefault(), now: Long = System.currentTimeMillis()): Long {
         val date = sessionDate(session, zoneId)

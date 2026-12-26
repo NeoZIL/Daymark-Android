@@ -43,6 +43,35 @@ class SleepTrackingTest {
         assertEquals(50L, SleepTracking.durationMinutes(session))
     }
 
+
+    @Test fun sessionStartedBeforeNightCutoffButContinuingOvernightIsNightSleep() {
+        val start = date.atTime(19, 0).atZone(zone).toInstant().toEpochMilli()
+        val end = date.plusDays(1).atTime(6, 30).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(
+            SleepKind.NIGHT_SLEEP,
+            SleepTracking.classifyCompletedInterval(start, end, zone)
+        )
+    }
+
+    @Test fun shortEveningNapCrossingNightCutoffRemainsANap() {
+        val start = date.atTime(19, 30).atZone(zone).toInstant().toEpochMilli()
+        val end = date.atTime(20, 15).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(
+            SleepKind.NAP,
+            SleepTracking.classifyCompletedInterval(start, end, zone)
+        )
+    }
+
+    @Test fun automaticOvernightSessionUsesWakeDateWhenClassifiedFromItsInterval() {
+        val start = date.atTime(19, 0).atZone(zone).toInstant().toEpochMilli()
+        val end = date.plusDays(1).atTime(7, 0).atZone(zone).toInstant().toEpochMilli()
+        val kind = SleepTracking.classifyCompletedInterval(start, end, zone)
+        val session = SleepSession(5, start, end, kind)
+        assertEquals(SleepKind.NIGHT_SLEEP, kind)
+        assertEquals(date.plusDays(1), SleepTracking.sessionDate(session, zone))
+        assertEquals(660L, SleepTracking.nightMinutesForWakeDate(session, date.plusDays(1), zone))
+    }
+
     @Test fun completedSleepMustLastAtLeastOneMinute() {
         assertEquals(true, SleepTracking.validCompletedInterval(at(22), at(22, 1)))
         assertEquals(false, SleepTracking.validCompletedInterval(at(22), at(22, 0)))
