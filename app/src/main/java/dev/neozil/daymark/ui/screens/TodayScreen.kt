@@ -816,7 +816,7 @@ private fun SleepTrackerCard(
                         Icon(
                             Icons.Outlined.Bedtime, null,
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(21.dp)
+                            modifier = Modifier.size(if (compactCard) 21.dp else 25.dp)
                         )
                     }
                 }
@@ -824,7 +824,8 @@ private fun SleepTrackerCard(
                 Column(Modifier.weight(1f)) {
                     Text(
                         "Sleep & rest",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = if (compactCard) MaterialTheme.typography.titleLarge
+                            else MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
