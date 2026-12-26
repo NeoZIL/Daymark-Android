@@ -109,6 +109,7 @@ import dev.neozil.daymark.ui.screens.habitIcon
 import dev.neozil.daymark.ui.theme.DaymarkTheme
 import dev.neozil.daymark.ui.theme.ThemeAppearance
 import dev.neozil.daymark.ui.theme.ThemeMode
+import dev.neozil.daymark.ui.theme.ThemeGradientDirection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -139,7 +140,10 @@ fun DaymarkRoot() {
             ThemeAppearance(
                 presetId = preferences.getString("theme_preset", "daymark") ?: "daymark",
                 mode = ThemeMode.fromKey(preferences.getString("theme_mode", "gradient") ?: "gradient"),
-                intensity = preferences.getFloat("theme_intensity", 0.28f),
+                intensity = preferences.getFloat("theme_intensity", 0.36f),
+                gradientDirection = ThemeGradientDirection.fromKey(
+                    preferences.getString("theme_gradient_direction", "diagonal") ?: "diagonal"
+                ),
                 customName = preferences.getString("theme_custom_name", "My palette") ?: "My palette",
                 customPrimary = preferences.getString("theme_custom_primary", "#5055C8") ?: "#5055C8",
                 customSecondary = preferences.getString("theme_custom_secondary", "#B94F83") ?: "#B94F83",
@@ -158,6 +162,7 @@ fun DaymarkRoot() {
                     .putString("theme_preset", updated.presetId)
                     .putString("theme_mode", updated.mode.key)
                     .putFloat("theme_intensity", updated.intensity)
+                    .putString("theme_gradient_direction", updated.gradientDirection.key)
                     .putString("theme_custom_name", updated.customName)
                     .putString("theme_custom_primary", updated.customPrimary)
                     .putString("theme_custom_secondary", updated.customSecondary)
