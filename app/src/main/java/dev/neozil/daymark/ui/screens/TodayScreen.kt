@@ -545,8 +545,10 @@ private fun HabitProgressCard(
                         habit, total, activeSession, onUndo,
                         Modifier.fillMaxWidth(), compact
                     )
-                    Spacer(Modifier.height(if (compact) 5.dp else 10.dp))
-                    HabitCardProgressBar(habit, ratio, Modifier.fillMaxWidth())
+                    if (!compact) {
+                        Spacer(Modifier.height(10.dp))
+                        HabitCardProgressBar(habit, ratio, Modifier.fillMaxWidth())
+                    }
                     Spacer(Modifier.weight(1f))
                     HabitCardAction(
                         habit, complete, activeSession, onAdd, onCustom, onStartSession, onStopSession,
