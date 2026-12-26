@@ -437,7 +437,7 @@ private fun HabitProgressCard(
     onStopSession: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val compact = habit.widgetRows.coerceIn(1, 2) == 1 || habit.widgetLayout != WidgetLayout.EXPRESSIVE
+    val compact = habit.widgetRows.coerceIn(1, 2) == 1
     val complete = habit.goalEnabled && HabitProgress.isComplete(total, habit.target)
     val ratio = if (habit.goalEnabled) HabitProgress.progressRatio(total, habit.target) else 0f
     val shape = when (habit.widgetLayout) {
