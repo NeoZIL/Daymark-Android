@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -422,7 +423,8 @@ private fun HabitProgressCard(
     val heightUnits = habit.widgetRows.coerceIn(0.5f, 2f)
     val isTickOncePill = habit.kind == HabitKind.CHECK &&
         habit.widgetColumns == 2 && heightUnits == 0.5f
-    val compact = heightUnits <= 1f
+    val compact = habit.widgetLayout != WidgetLayout.EXPRESSIVE || heightUnits <= 1f
+    val minimal = habit.widgetLayout == WidgetLayout.MINIMAL
     val complete = habit.goalEnabled && HabitProgress.isComplete(total, habit.target)
     val ratio = if (habit.goalEnabled) HabitProgress.progressRatio(total, habit.target) else 0f
     val shape = if (isTickOncePill) CircleShape else when (habit.widgetLayout) {
@@ -430,13 +432,29 @@ private fun HabitProgressCard(
         WidgetLayout.COMPACT -> MaterialTheme.shapes.large
         WidgetLayout.MINIMAL -> MaterialTheme.shapes.medium
     }
-    val cardPadding = if (compact) 10.dp else 15.dp
-    val iconSize = if (compact) 38.dp else 48.dp
+    val cardPadding = when (habit.widgetLayout) {
+        WidgetLayout.EXPRESSIVE -> if (compact) 11.dp else 16.dp
+        WidgetLayout.COMPACT -> 9.dp
+        WidgetLayout.MINIMAL -> 8.dp
+    }
+    val iconSize = when (habit.widgetLayout) {
+        WidgetLayout.EXPRESSIVE -> if (compact) 38.dp else 48.dp
+        WidgetLayout.COMPACT -> 34.dp
+        WidgetLayout.MINIMAL -> 28.dp
+    }
+    val cardContainer = when (habit.widgetLayout) {
+        WidgetLayout.EXPRESSIVE -> MaterialTheme.colorScheme.surfaceContainerLow
+        WidgetLayout.COMPACT -> MaterialTheme.colorScheme.surfaceContainer
+        WidgetLayout.MINIMAL -> MaterialTheme.colorScheme.surface
+    }
 
     Card(
         shape = shape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = cardContainer),
         modifier = modifier.animateContentSize()
+            .clip(shape)
+            .then(if (minimal) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape) else Modifier)
+            .combinedClickable(onClick = onOpen, onLongClick = onEdit)
     ) {
         if (isTickOncePill) {
             Row(
@@ -474,7 +492,7 @@ private fun HabitProgressCard(
         } else {
             Column(Modifier.fillMaxSize().padding(cardPadding)) {
                 Row(
-                    Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = onEdit),
+                    Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
@@ -515,13 +533,17 @@ private fun HabitProgressCard(
                         }
                     }
                 }
-                Spacer(Modifier.height(if (compact) 7.dp else 13.dp))
+                Spacer(Modifier.height(when (habit.widgetLayout) {
+                    WidgetLayout.EXPRESSIVE -> if (compact) 7.dp else 13.dp
+                    WidgetLayout.COMPACT -> 6.dp
+                    WidgetLayout.MINIMAL -> 4.dp
+                }))
                 Column(Modifier.fillMaxWidth().weight(1f)) {
                     HabitCardValue(
                         habit, total, activeSession, onUndo,
                         Modifier.fillMaxWidth(), compact
                     )
-                    if (!compact) {
+                    if (habit.widgetLayout == WidgetLayout.EXPRESSIVE && heightUnits > 1f) {
                         Spacer(Modifier.height(10.dp))
                         HabitCardProgressBar(habit, ratio, Modifier.fillMaxWidth())
                     }
