@@ -15,6 +15,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
@@ -114,6 +116,7 @@ import dev.neozil.daymark.ui.theme.ThemeGradientDirection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
@@ -269,6 +272,28 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
     }
 
     val current = Destination.entries.firstOrNull { it.name == destinationName } ?: Destination.TODAY
+
+    val primaryDestinations = remember { Destination.entries.filter { it.visible } }
+    val currentPrimaryIndex = primaryDestinations.indexOf(current)
+    val pagerState = rememberPagerState(initialPage = currentPrimaryIndex.coerceAtLeast(0)) {
+        primaryDestinations.size
+    }
+
+    LaunchedEffect(currentPrimaryIndex) {
+        if (currentPrimaryIndex >= 0 && pagerState.currentPage != currentPrimaryIndex) {
+            pagerState.animateScrollToPage(currentPrimaryIndex)
+        }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { settledPage ->
+            val destination = primaryDestinations.getOrNull(settledPage)
+            val activeRoute = Destination.entries.firstOrNull { it.name == destinationName }
+            if (destination != null && activeRoute?.visible == true && destinationName != destination.name) {
+                destinationName = destination.name
+                previousDestinationName = destination.name
+            }
+        }
+    }
     BackHandler(enabled = current != Destination.TODAY || showCreateDialog || editingHabit != null || deleteCandidate != null || customHabit != null || sleepDeleteCandidate != null) {
         when {
             sleepDeleteCandidate != null -> sleepDeleteCandidate = null
@@ -379,20 +404,15 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                     tonalElevation = 3.dp,
                     shadowElevation = 7.dp
                 ) {
-                    val destinations = Destination.entries.filter { it.visible }
-                    val selectedIndex = destinations.indexOfFirst { item ->
-                        if (current == Destination.HABIT_DETAIL) item.name == previousDestinationName
-                        else current == item
-                    }.coerceAtLeast(0)
+                    val destinations = primaryDestinations
+                    val selectedIndex = pagerState.targetPage.coerceIn(0, destinations.lastIndex)
                     BoxWithConstraints(
                         Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 5.dp, vertical = 5.dp)
                     ) {
                         val itemWidth = maxWidth / destinations.size
-                        val pillOffset by animateDpAsState(
-                            targetValue = itemWidth * selectedIndex,
-                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
-                            label = "navigation-pill-position"
-                        )
+                        val pagerPosition = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                            .coerceIn(0f, destinations.lastIndex.toFloat())
+                        val pillOffset = itemWidth * pagerPosition
                         Surface(
                             modifier = Modifier.offset(x = pillOffset).width(itemWidth).fillMaxHeight(),
                             color = MaterialTheme.colorScheme.primary,
@@ -409,7 +429,11 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f).fillMaxHeight()
-                                        .clickable { destinationName = item.name },
+                                        .clip(MaterialTheme.shapes.large)
+                                        .clickable {
+                                            previousDestinationName = item.name
+                                            destinationName = item.name
+                                        },
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
@@ -435,15 +459,17 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
         }
     ) { innerPadding ->
         val screenModifier = Modifier.fillMaxSize().padding(innerPadding)
-        AnimatedContent(
-            targetState = current,
-            transitionSpec = {
-                (fadeIn(tween(220)) + slideInHorizontally(tween(280)) { it / 14 }) togetherWith
-                    (fadeOut(tween(170)) + slideOutHorizontally(tween(220)) { -it / 18 })
-            },
-            label = "destination-transition"
-        ) { screen ->
-        when (screen) {
+        val screenModifier = Modifier.fillMaxSize().padding(innerPadding)
+        if (current.visible) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = screenModifier,
+                key = { page -> primaryDestinations[page].name },
+                userScrollEnabled = true,
+                beyondViewportPageCount = 1
+            ) { page ->
+                val pageModifier = Modifier.fillMaxSize()
+                when (primaryDestinations[page]) {
             Destination.TODAY -> TodayScreen(
                 habits = habits,
                 todayTotals = todayTotals,
@@ -494,7 +520,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                 onOpenHabit = openHabit,
                 onEditHabit = { editingHabit = it },
                 onOpenSettings = { previousDestinationName = current.name; destinationName = Destination.SETTINGS.name },
-                modifier = screenModifier
+                modifier = pageModifier
             )
             Destination.HABITS -> HabitsScreen(
                 habits = habits,
@@ -508,41 +534,9 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                 },
                 onDelete = { deleteCandidate = it },
                 onOpenHabit = openHabit,
-                modifier = screenModifier
+                modifier = pageModifier
             )
-            Destination.HABIT_DETAIL -> {
-                val selectedHabit = (habits + archivedHabits).firstOrNull { it.id == selectedHabitId }
-                if (selectedHabit == null) {
-                    Column(modifier = screenModifier.padding(20.dp)) {
-                        Text("This habit is no longer available.")
-                        TextButton(onClick = { destinationName = previousDestinationName }) { Text("Go back") }
-                    }
-                } else {
-                    HabitDetailScreen(
-                        habit = selectedHabit,
-                        history = history,
-                        todayTotals = todayTotals,
-                        activitySessions = activitySessions,
-                        currentTimeMillis = currentTimeMillis,
-                        onBack = { destinationName = previousDestinationName },
-                        onEdit = { editingHabit = it },
-                        onArchive = { habit ->
-                            refreshAfter {
-                                withContext(Dispatchers.IO) { store.setArchived(habit.id, habit.archived) }
-                                destinationName = previousDestinationName
-                            }
-                        },
-                        onDelete = { deleteCandidate = it },
-                        onSetEntry = { habitId, date, amount ->
-                            refreshAfter {
-                                withContext(Dispatchers.IO) { store.setDailyTotal(habitId, date, amount) }
-                            }
-                        },
-                        modifier = screenModifier
-                    )
-                }
-            }
-            Destination.CALENDAR -> CalendarScreen(habits = habits, history = history, modifier = screenModifier)
+            Destination.CALENDAR -> CalendarScreen(habits = habits, history = history, modifier = pageModifier)
             Destination.INSIGHTS -> InsightsScreen(
                 habits = habits, history = history, todayTotals = todayTotals,
                 calorieEntries = calorieEntries, weightEntries = weightEntries,
@@ -582,8 +576,54 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                         }
                     }
                 },
-                modifier = screenModifier
+                modifier = pageModifier
             )
+                    else -> Unit
+                }
+            }
+        } else {
+            AnimatedContent(
+                targetState = current,
+                transitionSpec = {
+                    (fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 18 }) togetherWith
+                        (fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { -it / 20 })
+                },
+                label = "secondary-route-transition",
+                modifier = screenModifier
+            ) { screen ->
+                when (screen) {
+            Destination.HABIT_DETAIL -> {
+                val selectedHabit = (habits + archivedHabits).firstOrNull { it.id == selectedHabitId }
+                if (selectedHabit == null) {
+                    Column(modifier = screenModifier.padding(20.dp)) {
+                        Text("This habit is no longer available.")
+                        TextButton(onClick = { destinationName = previousDestinationName }) { Text("Go back") }
+                    }
+                } else {
+                    HabitDetailScreen(
+                        habit = selectedHabit,
+                        history = history,
+                        todayTotals = todayTotals,
+                        activitySessions = activitySessions,
+                        currentTimeMillis = currentTimeMillis,
+                        onBack = { destinationName = previousDestinationName },
+                        onEdit = { editingHabit = it },
+                        onArchive = { habit ->
+                            refreshAfter {
+                                withContext(Dispatchers.IO) { store.setArchived(habit.id, habit.archived) }
+                                destinationName = previousDestinationName
+                            }
+                        },
+                        onDelete = { deleteCandidate = it },
+                        onSetEntry = { habitId, date, amount ->
+                            refreshAfter {
+                                withContext(Dispatchers.IO) { store.setDailyTotal(habitId, date, amount) }
+                            }
+                        },
+                        modifier = screenModifier
+                    )
+                }
+            }
             Destination.SETTINGS -> SettingsScreen(
                 darkTheme = darkTheme,
                 onDarkThemeChange = onDarkThemeChange,
@@ -592,6 +632,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                 onBack = { destinationName = previousDestinationName },
                 modifier = screenModifier
             )
+                    else -> Unit
+                }
             }
         }
     }
