@@ -908,7 +908,7 @@ fun InsightsScreen(
             val minWeight = weightValues.minOrNull() ?: 0.0
             val maxWeight = weightValues.maxOrNull() ?: 0.0
             val weightSpread = (maxWeight - minWeight).coerceAtLeast(0.25)
-            val previousWeight = weightEntries.drop(1).firstOrNull { it.unit == latestWeight?.unit }
+            val previousWeight = weightEntries.drop(1).firstOrNull()
             val latestChange = if (latestWeight != null && previousWeight != null) {
                 weightInDisplayUnit(latestWeight) - weightInDisplayUnit(previousWeight)
             } else null
@@ -961,12 +961,9 @@ fun InsightsScreen(
                                     sign + formatWeight(kotlin.math.abs(it))
                                 } ?: "Baseline",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = when {
-                                    latestChange == null -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    latestChange > 0.0001 -> MaterialTheme.colorScheme.tertiary
-                                    latestChange < -0.0001 -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                },
+                                // Direction is factual, not a positive/negative judgement.
+                                color = if (latestChange == null) MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
