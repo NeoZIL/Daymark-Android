@@ -164,6 +164,20 @@ object LegacyBackupManager {
             ) {
                 throw IOException("The last backup format is not supported for migration.")
             }
+            if (manifest.optString("applicationId") != appContext.packageName) {
+                throw IOException("The selected backup belongs to a different application.")
+            }
+            val databaseEntries = manifest.optJSONArray("databases")
+                ?: throw IOException("The backup manifest has no database inventory.")
+            val actualDatabaseFiles = buildSet {
+                for (index in 0 until databaseEntries.length()) {
+                    add(databaseEntries.getJSONObject(index).optString("file"))
+                }
+            }
+            val requiredDatabaseFiles = databaseNames.map { "databases/$it" }.toSet()
+            if (databaseEntries.length() != databaseNames.size || actualDatabaseFiles != requiredDatabaseFiles) {
+                throw IOException("The backup does not contain all four required Daymark databases.")
+            }
             if (!manifest.optString("sourceFingerprint").equals(expectedSourceFingerprint, ignoreCase = true)) {
                 throw IOException("The last backup manifest does not match the recorded source fingerprint.")
             }
