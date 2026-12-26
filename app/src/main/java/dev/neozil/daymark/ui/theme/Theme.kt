@@ -57,13 +57,15 @@ enum class ThemeGradientDirection(val key: String, val title: String) {
     }
 }
 
-data class DaymarkGradientSet(val canvas: Brush, val hero: Brush, val successHero: Brush)
+data class DaymarkGradientSet(val canvas: Brush, val hero: Brush, val successHero: Brush, val action: Brush, val actionContent: Color)
 
 val LocalDaymarkGradients = staticCompositionLocalOf {
     DaymarkGradientSet(
         canvas = Brush.linearGradient(listOf(Paper, Paper)),
         hero = Brush.linearGradient(listOf(Mint, Mint)),
-        successHero = Brush.linearGradient(listOf(Butter, Butter))
+        successHero = Brush.linearGradient(listOf(Butter, Butter)),
+        action = Brush.linearGradient(listOf(Forest, ForestDeep)),
+        actionContent = Color.White
     )
 }
 
@@ -215,19 +217,19 @@ fun DaymarkTheme(
     // Palette-derived tonal containers keep navigation, hero and Sleep surfaces
     // in the same family instead of retaining fixed pink/blue base containers.
     val primaryContainer = if (darkTheme) {
-        mix(base.surfaceContainerHigh, effectivePrimary, 0.32f + intensity * 0.10f)
+        mix(base.surfaceContainerHigh, effectivePrimary, 0.20f + intensity * 0.48f)
     } else {
-        mix(base.surface, effectivePrimary, 0.11f + intensity * 0.07f)
+        mix(base.surface, effectivePrimary, 0.04f + intensity * 0.30f)
     }
     val secondaryContainer = if (darkTheme) {
-        mix(base.surfaceContainerHigh, effectiveSecondary, 0.30f + intensity * 0.10f)
+        mix(base.surfaceContainerHigh, effectiveSecondary, 0.18f + intensity * 0.48f)
     } else {
-        mix(base.surface, effectiveSecondary, 0.12f + intensity * 0.07f)
+        mix(base.surface, effectiveSecondary, 0.04f + intensity * 0.32f)
     }
     val tertiaryContainer = if (darkTheme) {
-        mix(base.surfaceContainerHigh, accent, 0.25f + intensity * 0.08f)
+        mix(base.surfaceContainerHigh, accent, 0.16f + intensity * 0.42f)
     } else {
-        mix(base.surface, accent, 0.12f + intensity * 0.07f)
+        mix(base.surface, accent, 0.04f + intensity * 0.28f)
     }
 
     fun readableForeground(background: Color): Color {
@@ -279,22 +281,22 @@ fun DaymarkTheme(
         ThemeMode.GRADIENT -> gradientBrush(
             listOf(
                 base.background,
-                mix(base.background, effectivePrimary, 0.10f + intensity * 0.13f),
-                mix(base.background, effectiveSecondary, 0.07f + intensity * 0.10f),
+                mix(base.background, effectivePrimary, 0.025f + intensity * 0.30f),
+                mix(base.background, effectiveSecondary, 0.02f + intensity * 0.24f),
                 base.background
             )
         )
         ThemeMode.DUAL_TONE -> gradientBrush(
             listOf(
-                mix(base.background, effectivePrimary, 0.08f + intensity * 0.10f),
-                mix(base.background, effectiveSecondary, 0.10f + intensity * 0.12f)
+                mix(base.background, effectivePrimary, 0.025f + intensity * 0.25f),
+                mix(base.background, effectiveSecondary, 0.025f + intensity * 0.30f)
             )
         )
         ThemeMode.AURORA -> gradientBrush(
             listOf(
                 base.background,
-                mix(base.background, effectivePrimary, 0.12f + intensity * 0.15f),
-                mix(base.background, accent, 0.08f + intensity * 0.12f),
+                mix(base.background, effectivePrimary, 0.03f + intensity * 0.32f),
+                mix(base.background, accent, 0.02f + intensity * 0.26f),
                 base.background
             )
         )
@@ -317,10 +319,20 @@ fun DaymarkTheme(
     }
     val heroBrush = gradientBrush(heroStops)
     val successHeroBrush = gradientBrush(successStops)
+    val actionBrush = gradientBrush(
+        listOf(
+            mix(effectivePrimary, base.primary, 0.10f),
+            mix(effectiveSecondary, effectivePrimary, 0.34f)
+        )
+    )
+    val actionMidpoint = mix(effectivePrimary, effectiveSecondary, 0.5f)
+    val actionText = readableForeground(actionMidpoint)
     val gradients = DaymarkGradientSet(
         canvas = canvasBrush,
         hero = heroBrush,
-        successHero = successHeroBrush
+        successHero = successHeroBrush,
+        action = actionBrush,
+        actionContent = actionText
     )
 
     val shapes = Shapes(
