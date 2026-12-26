@@ -720,11 +720,13 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                     deleteCandidate = null
                     val leavingDetail = selectedHabitId == habit.id
                     scope.launch {
-                        withContext(Dispatchers.IO) { store.deleteHabit(habit.id) }
-                        refreshAll()
-                        if (leavingDetail) {
-                            selectedHabitId = null
-                            destinationName = previousDestinationName
+                        dataMutex.withLock {
+                            withContext(Dispatchers.IO) { store.deleteHabit(habit.id) }
+                            refreshAll()
+                            if (leavingDetail) {
+                                selectedHabitId = null
+                                destinationName = previousDestinationName
+                            }
                         }
                     }
                 }) { Text("Delete permanently", color = MaterialTheme.colorScheme.error) }
