@@ -85,6 +85,7 @@ private fun pickerHueAt(position: Offset, width: Float, height: Float): Float {
 fun DaymarkColorPicker(
     title: String,
     initialHex: String,
+    resetHex: String,
     onDismiss: () -> Unit,
     onApply: (String) -> Unit
 ) {
@@ -129,7 +130,10 @@ fun DaymarkColorPicker(
                                     val dy = point.y - size.height / 2f
                                     if (dx * dx + dy * dy <= radius * radius) {
                                         val nextHue = pickerHueAt(point, size.width, size.height)
-                                        color = pickerColorFromHsv(nextHue, hsv[1], hsv[2], alpha)
+                                        val current = pickerHsv(color)
+                                    color = pickerColorFromHsv(
+                                        nextHue, current[1], current[2], AndroidColor.alpha(color.toArgb())
+                                    )
                                     }
                                 }
                             }
@@ -222,7 +226,7 @@ fun DaymarkColorPicker(
                                 val current = pickerHsv(color)
                                 val saturation = (point.x / size.width).coerceIn(0f, 1f)
                                 val value = (1f - point.y / size.height).coerceIn(0f, 1f)
-                                color = pickerColorFromHsv(current[0], saturation, value, alpha)
+                                color = pickerColorFromHsv(current[0], saturation, value, AndroidColor.alpha(color.toArgb()))
                             }
                         }
                         .pointerInput(hueColor) {
@@ -232,7 +236,7 @@ fun DaymarkColorPicker(
                                 val current = pickerHsv(color)
                                 val saturation = (point.x / size.width).coerceIn(0f, 1f)
                                 val value = (1f - point.y / size.height).coerceIn(0f, 1f)
-                                color = pickerColorFromHsv(current[0], saturation, value, alpha)
+                                color = pickerColorFromHsv(current[0], saturation, value, AndroidColor.alpha(color.toArgb()))
                             }
                         }
                 ) {
@@ -267,19 +271,30 @@ fun DaymarkColorPicker(
                             onValueChange = { input ->
                                 fieldText = input.filter(Char::isDigit).take(3)
                                 val parsed = fieldText.toIntOrNull() ?: return@OutlinedTextField
-                                val values = if (entryMode == "RGB") {
+                                if (entryMode == "RGB") {
                                     val range = parsed.coerceIn(0, 255)
+                                    if (parsed !in 0..255) return@OutlinedTextField
                                     val r = if (index == 0) range else red
                                     val g = if (index == 1) range else green
                                     val b = if (index == 2) range else blue
-                                    color = Color(AndroidColor.argb(alpha, r, g, b))
+                                    color = Color(AndroidColor.argb(AndroidColor.alpha(color.toArgb()), r, g, b))
                                     return@OutlinedTextField
                                 } else {
                                     val current = pickerHsv(color)
+                                    val currentAlpha = AndroidColor.alpha(color.toArgb())
                                     when (index) {
-                                        0 -> color = pickerColorFromHsv(parsed.coerceIn(0, 360).toFloat(), current[1], current[2], alpha)
-                                        1 -> color = pickerColorFromHsv(current[0], parsed.coerceIn(0, 100) / 100f, current[2], alpha)
-                                        else -> color = pickerColorFromHsv(current[0], current[1], parsed.coerceIn(0, 100) / 100f, alpha)
+                                        0 -> {
+                                            if (parsed !in 0..360) return@OutlinedTextField
+                                            color = pickerColorFromHsv(parsed.toFloat(), current[1], current[2], currentAlpha)
+                                        }
+                                        1 -> {
+                                            if (parsed !in 0..100) return@OutlinedTextField
+                                            color = pickerColorFromHsv(current[0], parsed / 100f, current[2], currentAlpha)
+                                        }
+                                        else -> {
+                                            if (parsed !in 0..100) return@OutlinedTextField
+                                            color = pickerColorFromHsv(current[0], current[1], parsed / 100f, currentAlpha)
+                                        }
                                     }
                                     return@OutlinedTextField
                                 }
@@ -320,7 +335,7 @@ fun DaymarkColorPicker(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = onDismiss) { Text("Cancel") }
-                    TextButton(onClick = { color = Color(0xFF5055C8) }) { Text("Reset") }
+                    TextButton(onClick = { color = pickerColorFromHex(resetHex) }) { Text("Reset") }
                     Spacer(Modifier.width(4.dp))
                     TextButton(onClick = { onApply(pickerHex(color)) }) { Text("Apply colour") }
                 }
