@@ -906,16 +906,12 @@ private fun SleepTrackerCard(
 
             Spacer(Modifier.height(11.dp))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                FilledTonalButton(
+                SleepActionPill(
+                    label = if (active == null) "Start sleep / nap" else "Wake up & save",
+                    icon = if (active == null) Icons.Outlined.Bedtime else Icons.Outlined.Check,
                     onClick = if (active == null) onStart else onWake,
-                    modifier = Modifier.height(if (compactCard) 42.dp else 46.dp),
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp)
-                ) {
-                    Icon(if (active == null) Icons.Outlined.Bedtime else Icons.Outlined.Check, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (active == null) "Start sleep / nap" else "Wake up & save")
-                }
+                    height = if (compactCard) 42.dp else 46.dp
+                )
             }
             TextButton(
                 onClick = ::beginAddPastSleep,
@@ -1115,6 +1111,36 @@ private fun SleepTrackerCard(
                 TextButton(onClick = { editingSession = null; addingSession = false }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun SleepActionPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    height: Dp
+) {
+    val gradients = LocalDaymarkGradients.current
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = Color.Transparent,
+        modifier = Modifier.height(height).animateContentSize()
+    ) {
+        Row(
+            Modifier.background(gradients.action, CircleShape)
+                .padding(horizontal = 19.dp, vertical = 0.dp)
+                .fillMaxHeight(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = gradients.actionContent,
+                modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge,
+                color = gradients.actionContent, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
