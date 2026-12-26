@@ -94,6 +94,7 @@ fun DaymarkColorPicker(
     val hsv = remember(color) { pickerHsv(color) }
     val alpha = AndroidColor.alpha(color.toArgb())
     val hueColor = pickerColorFromHsv(hsv[0], 1f, 1f, 255)
+    val markerOutline = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -125,11 +126,11 @@ fun DaymarkColorPicker(
                         Modifier.size(190.dp)
                             .pointerInput(Unit) {
                                 detectTapGestures { point ->
-                                    val radius = size.minDimension / 2f
+                                    val radius = minOf(size.width, size.height).toFloat() / 2f
                                     val dx = point.x - size.width / 2f
                                     val dy = point.y - size.height / 2f
                                     if (dx * dx + dy * dy <= radius * radius) {
-                                        val nextHue = pickerHueAt(point, size.width, size.height)
+                                        val nextHue = pickerHueAt(point, size.width.toFloat(), size.height.toFloat())
                                         val current = pickerHsv(color)
                                     color = pickerColorFromHsv(
                                         nextHue, current[1], current[2], AndroidColor.alpha(color.toArgb())
@@ -147,7 +148,7 @@ fun DaymarkColorPicker(
                                     if (dx * dx + dy * dy <= radius * radius) {
                                         val nextHue = pickerHueAt(point, size.width, size.height)
                                         val current = pickerHsv(color)
-                                        color = pickerColorFromHsv(nextHue, current[1], current[2], alpha)
+                                        color = pickerColorFromHsv(nextHue, current[1], current[2], AndroidColor.alpha(color.toArgb()))
                                     }
                                 }
                             }
@@ -178,7 +179,7 @@ fun DaymarkColorPicker(
                         drawCircle(Color.White, radius = 10.dp.toPx(), center = marker)
                         drawCircle(color, radius = 7.dp.toPx(), center = marker)
                         drawCircle(
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                            color = markerOutline,
                             radius = radius,
                             center = center,
                             style = Stroke(width = 1.dp.toPx())
