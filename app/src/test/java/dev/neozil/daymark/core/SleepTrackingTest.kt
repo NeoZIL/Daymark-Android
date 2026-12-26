@@ -90,8 +90,8 @@ class SleepTrackingTest {
         val now = date.plusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
         val futureStart = date.plusDays(2).atTime(23, 0).atZone(zone).toInstant().toEpochMilli()
         val futureEnd = date.plusDays(3).atTime(7, 0).atZone(zone).toInstant().toEpochMilli()
-        val staleStart = date.atTime(22, 0).atZone(zone).toInstant().toEpochMilli()
-        val staleEnd = date.plusDays(1).atTime(6, 0).atZone(zone).toInstant().toEpochMilli()
+        val staleStart = date.minusDays(1).atTime(22, 0).atZone(zone).toInstant().toEpochMilli()
+        val staleEnd = date.atTime(6, 0).atZone(zone).toInstant().toEpochMilli()
         val future = SleepSession(21, futureStart, futureEnd, SleepKind.NIGHT_SLEEP)
         val stale = SleepSession(22, staleStart, staleEnd, SleepKind.NIGHT_SLEEP)
 
