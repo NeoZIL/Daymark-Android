@@ -106,6 +106,7 @@ import dev.neozil.daymark.data.WellnessEntry
 import dev.neozil.daymark.data.WellnessMetric
 import dev.neozil.daymark.data.HabitStore
 import dev.neozil.daymark.data.SleepStore
+import dev.neozil.daymark.data.LegacyBackupManager
 import dev.neozil.daymark.ui.screens.CalendarScreen
 import dev.neozil.daymark.ui.screens.HabitsScreen
 import dev.neozil.daymark.ui.screens.HabitDetailScreen
@@ -640,6 +641,21 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                 appearance = themeAppearance,
                 onAppearanceChange = onThemeAppearanceChange,
                 onBack = { destinationName = previousDestinationName },
+                onExportBackup = { uri ->
+                    try {
+                        withContext(Dispatchers.IO) {
+                            // Close every live helper before snapshotting the raw SQLite files.
+                            store.close()
+                            sleepStore.close()
+                            activitySessionStore.close()
+                            wellnessStore.close()
+                            LegacyBackupManager.exportToUri(context, uri)
+                        }
+                    } finally {
+                        // Reopen the existing stores even when export or verification fails.
+                        refreshAll()
+                    }
+                },
                 modifier = screenModifier
             )
                     else -> Unit
