@@ -107,9 +107,21 @@ fun TodayScreen(
     val sleepRatio = if (sleepGoalHours > 0) {
         (nightMinutesForToday.toFloat() / (sleepGoalHours * 60f)).coerceIn(0f, 1f)
     } else 0f
-    val contributions = habitContributions + if (sleepGoalHours > 0 && sleepCountsTowardDailyGoal) {
-        listOf(DailyGoalContribution("sleep", "Sleep", sleepRatio))
-    } else emptyList()
+    val todayNapMinutes = sleepSessions.filter {
+        it.kind == SleepKind.NAP && SleepTracking.sessionDate(it, zone) == today
+    }.sumOf { SleepTracking.durationMinutes(it, currentTimeMillis) }
+    val napRatio = if (napGoalMinutes > 0) {
+        (todayNapMinutes.toFloat() / napGoalMinutes).coerceIn(0f, 1f)
+    } else 0f
+    val sleepContributions = buildList {
+        if (sleepGoalHours > 0 && sleepCountsTowardDailyGoal) {
+            add(DailyGoalContribution("sleep", "Sleep", sleepRatio, 0xFFB95D83L))
+        }
+        if (napGoalMinutes > 0 && sleepCountsTowardDailyGoal) {
+            add(DailyGoalContribution("naps", "Naps", napRatio, 0xFFC27B2DL))
+        }
+    }
+    val contributions = habitContributions + sleepContributions
     val dailyStatus = DailyGoalProgress.evaluateContributions(contributions)
     val completed = dailyStatus.completedCount
     val progress = if (dailyStatus.eligibleCount == 0) 0f else dailyStatus.percent / 100f
