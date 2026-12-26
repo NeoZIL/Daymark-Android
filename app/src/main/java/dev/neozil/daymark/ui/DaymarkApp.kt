@@ -575,10 +575,16 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                 archivedHabits = archivedHabits,
                 onEdit = { editingHabit = it },
                 onArchive = { habit ->
-                    refreshAfter { withContext(Dispatchers.IO) { store.setArchived(habit.id, true) } }
+                    refreshAfter {
+                        val changed = withContext(Dispatchers.IO) { store.setArchived(habit.id, true) }
+                        check(changed) { "The habit could not be archived because it no longer exists." }
+                    }
                 },
                 onRestore = { habit ->
-                    refreshAfter { withContext(Dispatchers.IO) { store.setArchived(habit.id, false) } }
+                    refreshAfter {
+                        val changed = withContext(Dispatchers.IO) { store.setArchived(habit.id, false) }
+                        check(changed) { "The archived habit could not be restored because it no longer exists." }
+                    }
                 },
                 onDelete = { deleteCandidate = it },
                 onOpenHabit = openHabit,
@@ -619,8 +625,12 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                             // One measurement per calendar date. The selected history range never changes
                             // the recording cadence or silently overwrites a prior week/month reading.
                             val existing = weightEntries.firstOrNull { it.date == date.toString() }
-                            if (existing != null) wellnessStore.updateEntry(existing.id, date.toString(), amount, unit)
-                            else wellnessStore.addWeight(date, amount, unit)
+                            if (existing != null) {
+                                val updated = wellnessStore.updateEntry(existing.id, date.toString(), amount, unit)
+                                check(updated) { "The saved weight could not be updated." }
+                            } else {
+                                wellnessStore.addWeight(date, amount, unit)
+                            }
                         }
                     }
                 },
@@ -657,10 +667,15 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                         onBack = { destinationName = previousDestinationName },
                         onEdit = { editingHabit = it },
                         onArchive = { habit ->
-                            refreshAfter {
-                                withContext(Dispatchers.IO) { store.setArchived(habit.id, habit.archived) }
-                                destinationName = previousDestinationName
-                            }
+                            refreshAfter(
+                                afterCommit = { destinationName = previousDestinationName },
+                                change = {
+                                    val changed = withContext(Dispatchers.IO) {
+                                        store.setArchived(habit.id, habit.archived)
+                                    }
+                                    check(changed) { "The habit could not be updated." }
+                                }
+                            )
                         },
                         onDelete = { deleteCandidate = it },
                         onSetEntry = { habitId, date, amount ->
@@ -708,8 +723,10 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
             initialHabit = null,
             onDismiss = { showCreateDialog = false },
             onSave = { habit ->
-                showCreateDialog = false
-                refreshAfter { withContext(Dispatchers.IO) { store.insertHabit(habit) } }
+                refreshAfter(
+                    afterCommit = { showCreateDialog = false },
+                    change = { withContext(Dispatchers.IO) { store.insertHabit(habit) } }
+                )
             }
         )
     }
@@ -730,8 +747,13 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
             initialHabit = habit,
             onDismiss = { editingHabit = null },
             onSave = { updated ->
-                editingHabit = null
-                refreshAfter { withContext(Dispatchers.IO) { store.updateHabit(updated) } }
+                refreshAfter(
+                    afterCommit = { editingHabit = null },
+                    change = {
+                        val saved = withContext(Dispatchers.IO) { store.updateHabit(updated) }
+                        check(saved) { "The habit could not be updated because it no longer exists." }
+                    }
+                )
             }
         )
     }
@@ -745,18 +767,20 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
             },
             confirmButton = {
                 TextButton(onClick = {
-                    deleteCandidate = null
                     val leavingDetail = selectedHabitId == habit.id
-                    scope.launch {
-                        dataMutex.withLock {
-                            withContext(Dispatchers.IO) { store.deleteHabit(habit.id) }
-                            refreshAll()
+                    refreshAfter(
+                        afterCommit = {
+                            deleteCandidate = null
                             if (leavingDetail) {
                                 selectedHabitId = null
                                 destinationName = previousDestinationName
                             }
+                        },
+                        change = {
+                            val deleted = withContext(Dispatchers.IO) { store.deleteHabit(habit.id) }
+                            check(deleted) { "The habit could not be deleted because it no longer exists." }
                         }
-                    }
+                    )
                 }) { Text("Delete permanently", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { deleteCandidate = null }) { Text("Cancel") } }
@@ -773,7 +797,13 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
             confirmButton = {
                 TextButton(onClick = {
                     sleepDeleteCandidate = null
-                    refreshAfter { withContext(Dispatchers.IO) { sleepStore.deleteSession(session.id) } }
+                    refreshAfter(
+                        afterCommit = { sleepDeleteCandidate = null },
+                        change = {
+                            val deleted = withContext(Dispatchers.IO) { sleepStore.deleteSession(session.id) }
+                            check(deleted) { "The sleep session could not be deleted." }
+                        }
+                    )
                 }) { Text("Delete entry", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
