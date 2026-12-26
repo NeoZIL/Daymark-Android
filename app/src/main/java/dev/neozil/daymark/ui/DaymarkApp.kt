@@ -473,7 +473,11 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                 userScrollEnabled = true,
                 beyondViewportPageCount = 1
             ) { page ->
-                Box(Modifier.fillMaxSize().testTag("page-${primaryDestinations[page].label.lowercase()}")) {
+                Box(Modifier.fillMaxSize().testTag(
+                    if (pagerState.settledPage == page)
+                        "selected-page-${primaryDestinations[page].label.lowercase()}"
+                    else "offscreen-page-${primaryDestinations[page].label.lowercase()}"
+                )) {
                     val pageModifier = Modifier.fillMaxSize()
                     when (primaryDestinations[page]) {
             Destination.TODAY -> TodayScreen(
