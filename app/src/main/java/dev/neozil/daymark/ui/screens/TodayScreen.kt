@@ -462,16 +462,17 @@ private fun HabitProgressCard(
     onStopSession: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val compact = habit.widgetRows.coerceIn(1, 2) == 1
+    val rows = habit.widgetRows.coerceIn(1, 2)
+    val columns = habit.widgetColumns.coerceIn(1, 2)
     val complete = habit.goalEnabled && HabitProgress.isComplete(total, habit.target)
     val ratio = if (habit.goalEnabled) HabitProgress.progressRatio(total, habit.target) else 0f
-    val twoColumns = habit.widgetColumns.coerceIn(1, 2) == 2
+    val compact = rows == 1
     val shape = when (habit.widgetLayout) {
         WidgetLayout.EXPRESSIVE -> MaterialTheme.shapes.extraLarge
         WidgetLayout.COMPACT -> MaterialTheme.shapes.large
         WidgetLayout.MINIMAL -> MaterialTheme.shapes.medium
     }
-    val cardPadding = if (compact) 9.dp else 15.dp
+    val cardPadding = if (compact) 10.dp else 15.dp
     val iconSize = if (compact) 38.dp else 48.dp
 
     Card(
@@ -508,59 +509,49 @@ private fun HabitProgressCard(
                 HabitProgressIndicator(habit.progressStyle, ratio, complete, Color(habit.accentColor))
             }
 
-            if (compact) {
-                Spacer(Modifier.height(5.dp))
-                if (twoColumns) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            Spacer(Modifier.height(if (compact) 7.dp else 13.dp))
+            if (columns == 2) {
+                // Two-column mode is always a true side-by-side layout:
+                // metric + progress occupy the left cell, primary action the right.
+                Row(
+                    Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 10.dp)
                     ) {
-                        HabitCardValue(habit, total, activeSession, onUndo, Modifier.weight(1f), true)
+                        HabitCardValue(
+                            habit, total, activeSession, onUndo,
+                            Modifier.fillMaxWidth(), compact
+                        )
+                        HabitCardProgressBar(habit, ratio, Modifier.fillMaxWidth())
+                    }
+                    Box(
+                        Modifier.weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
                         HabitCardAction(
                             habit, complete, activeSession, onAdd, onCustom, onStartSession, onStopSession,
-                            Modifier.weight(1f), true
+                            Modifier.fillMaxWidth(), compact
                         )
                     }
-                } else {
-                    HabitCardValue(habit, total, activeSession, onUndo, Modifier.fillMaxWidth(), true)
-                    Spacer(Modifier.height(4.dp))
-                    HabitCardAction(
-                        habit, complete, activeSession, onAdd, onCustom, onStartSession, onStopSession,
-                        Modifier.fillMaxWidth(), true
-                    )
                 }
             } else {
-                Spacer(Modifier.height(12.dp))
-                if (twoColumns) {
-                    Row(
-                        Modifier.fillMaxWidth().weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            HabitCardValue(habit, total, activeSession, onUndo, Modifier.fillMaxWidth(), false)
-                            HabitCardProgressBar(habit, ratio, Modifier.fillMaxWidth())
-                        }
-                        HabitCardAction(
-                            habit, complete, activeSession, onAdd, onCustom, onStartSession, onStopSession,
-                            Modifier.weight(1f), false
-                        )
-                    }
-                } else {
-                    Column(Modifier.fillMaxWidth().weight(1f)) {
-                        HabitCardValue(habit, total, activeSession, onUndo, Modifier.fillMaxWidth(), false)
-                        Spacer(Modifier.height(12.dp))
-                        HabitCardProgressBar(habit, ratio, Modifier.fillMaxWidth())
-                        Spacer(Modifier.weight(1f))
-                        HabitCardAction(
-                            habit, complete, activeSession, onAdd, onCustom, onStartSession, onStopSession,
-                            Modifier.fillMaxWidth(), false
-                        )
-                    }
+                // One-column mode places metric, progress and action in a single vertical track.
+                Column(Modifier.fillMaxWidth().weight(1f)) {
+                    HabitCardValue(
+                        habit, total, activeSession, onUndo,
+                        Modifier.fillMaxWidth(), compact
+                    )
+                    Spacer(Modifier.height(if (compact) 5.dp else 10.dp))
+                    HabitCardProgressBar(habit, ratio, Modifier.fillMaxWidth())
+                    Spacer(Modifier.weight(1f))
+                    HabitCardAction(
+                        habit, complete, activeSession, onAdd, onCustom, onStartSession, onStopSession,
+                        Modifier.fillMaxWidth(), compact
+                    )
                 }
             }
         }
@@ -818,27 +809,18 @@ private fun SleepTrackerCard(
                     nightRange,
                     Modifier.weight(1f)
                 )
-                SleepTimeTile(
-                    "Wake-up",
-                    wakeSession?.endAt?.let { Instant.ofEpochMilli(it).atZone(zone).format(timeFormat) } ?: "—",
-                    wakeSession?.endAt?.let {
-                        Instant.ofEpochMilli(it).atZone(zone).toLocalDate().format(DateTimeFormatter.ofPattern("d MMM"))
+                SleepWakeSummaryTile(
+                    wakeValue = wakeSession?.endAt?.let {
+                        Instant.ofEpochMilli(it).atZone(zone).format(timeFormat)
+                    } ?: "—",
+                    wakeDetail = wakeSession?.endAt?.let {
+                        Instant.ofEpochMilli(it).atZone(zone).toLocalDate()
+                            .format(DateTimeFormatter.ofPattern("d MMM"))
                     } ?: "No wake time saved",
-                    Modifier.weight(1f)
+                    sleptYesterday = if (lastNightMinutes > 0L) durationLabel(lastNightMinutes) else "—",
+                    modifier = Modifier.weight(1f)
                 )
             }
-            Text(
-                "Yesterday: " + if (yesterdaySessions.isEmpty()) "No saved sleep"
-                else durationLabel(yesterdaySleepMinutes) + " · " +
-                    (yesterdayStartSession?.let { Instant.ofEpochMilli(it.startAt).atZone(zone).format(timeFormat) }
-                        ?: "start not saved") + " – " +
-                    (yesterdayEndSession?.endAt?.let { Instant.ofEpochMilli(it).atZone(zone).format(timeFormat) }
-                        ?: "end not saved"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
             futureNightSession?.let { future ->
                 val futureWake = Instant.ofEpochMilli(future.endAt!!).atZone(zone)
                 Text(
@@ -1183,6 +1165,50 @@ private fun SleepSettingsDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+}
+
+@Composable
+private fun SleepWakeSummaryTile(
+    wakeValue: String,
+    wakeDetail: String,
+    sleptYesterday: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.76f),
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Wake-up", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(2.dp))
+                Text(wakeValue, style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(wakeDetail, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(5.dp))
+            Column(
+                Modifier.width(59.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text("Slept", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text("yesterday", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(sleptYesterday, style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 }
 
 @Composable

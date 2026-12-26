@@ -317,17 +317,11 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                         Text("New habit", style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(32.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 3.dp
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(64.dp)
+                        .padding(horizontal = 5.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(64.dp)
-                            .padding(horizontal = 5.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
                         Destination.entries.filter { it.visible }.forEach { item ->
                             val selected = if (current == Destination.HABIT_DETAIL) {
                                 item.name == previousDestinationName
@@ -368,7 +362,6 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                             }
                         }
                     }
-                }
             }
         }
     ) { innerPadding ->
