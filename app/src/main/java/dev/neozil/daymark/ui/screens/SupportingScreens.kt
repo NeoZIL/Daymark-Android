@@ -1,6 +1,7 @@
 package dev.neozil.daymark.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
@@ -143,6 +144,9 @@ import dev.neozil.daymark.core.SleepKind
 import dev.neozil.daymark.core.SleepSession
 import dev.neozil.daymark.core.SleepTracking
 import dev.neozil.daymark.core.TrackingMode
+import dev.neozil.daymark.ui.theme.DaymarkPalettes
+import dev.neozil.daymark.ui.theme.ThemeAppearance
+import dev.neozil.daymark.ui.theme.ThemeMode
 import dev.neozil.daymark.data.WellnessEntry
 import java.time.LocalDate
 import java.time.YearMonth
@@ -906,13 +910,20 @@ private fun MetricCard(title: String, value: String, subtitle: String, modifier:
 fun SettingsScreen(
     darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit,
-    calorieGoalKcal: Int,
-    onCalorieGoalChange: (Int) -> Unit,
+    appearance: ThemeAppearance,
+    onAppearanceChange: (ThemeAppearance) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var calorieTargetText by rememberSaveable { mutableStateOf(calorieGoalKcal.toString()) }
-    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
+    var expandedSection by rememberSaveable { mutableStateOf("presets") }
+    var customName by rememberSaveable { mutableStateOf(appearance.customName) }
+    var customPrimary by rememberSaveable { mutableStateOf(appearance.customPrimary) }
+    var customSecondary by rememberSaveable { mutableStateOf(appearance.customSecondary) }
+    var customAccent by rememberSaveable { mutableStateOf(appearance.customAccent) }
+    var paletteError by rememberSaveable { mutableStateOf<String?>(null) }
+    val validHex = Regex("^#?[0-9a-fA-F]{6}$")
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+        Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back") }
             Text("Settings", style = MaterialTheme.typography.headlineLarge)
@@ -940,27 +951,166 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Calorie target", style = MaterialTheme.typography.titleMedium)
-                Text(if (calorieGoalKcal == 0) "Disabled" else "$calorieGoalKcal kcal per day",
-                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                OutlinedTextField(value = calorieTargetText, onValueChange = {
-                    calorieTargetText = it.filter(Char::isDigit).take(5)
-                }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Daily kcal · 0 disables target") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                Text("Optional intake target. You can also change it from Insights.",
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Appearance", style = MaterialTheme.typography.titleLarge)
+                val currentPaletteName = DaymarkPalettes.firstOrNull { it.id == appearance.presetId }?.name
+                    ?: if (appearance.presetId == "custom") appearance.customName else "Daymark"
+                Text("Current: " + currentPaletteName,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = { onCalorieGoalChange(calorieTargetText.toIntOrNull()?.coerceIn(0, 6000) ?: 0) }) {
-                    Text("Save calorie target")
+                ThemeStudioSection(
+                    title = "Colour presets",
+                    expanded = expandedSection == "presets",
+                    onToggle = { expandedSection = if (expandedSection == "presets") "" else "presets" }
+                ) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DaymarkPalettes.forEach { preset ->
+                            FilterChip(
+                                selected = appearance.presetId == preset.id,
+                                onClick = { onAppearanceChange(appearance.copy(presetId = preset.id)) },
+                                label = { Text(preset.name) }
+                            )
+                        }
+                    }
+                }
+                ThemeStudioSection(
+                    title = "Gradients & styles",
+                    expanded = expandedSection == "styles",
+                    onToggle = { expandedSection = if (expandedSection == "styles") "" else "styles" }
+                ) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = appearance.mode == mode,
+                                onClick = { onAppearanceChange(appearance.copy(mode = mode)) },
+                                label = { Text(mode.title) }
+                            )
+                        }
+                    }
+                    Text("Intensity · " + (appearance.intensity * 100).toInt() + "%",
+                        style = MaterialTheme.typography.labelMedium)
+                    Slider(
+                        value = appearance.intensity,
+                        onValueChange = { onAppearanceChange(appearance.copy(intensity = it)) },
+                        valueRange = 0f..1f
+                    )
+                }
+                ThemeStudioSection(
+                    title = "Dual-tone palettes",
+                    expanded = expandedSection == "dual",
+                    onToggle = { expandedSection = if (expandedSection == "dual") "" else "dual" }
+                ) {
+                    Text("Choose a coordinated pair, then use Dual-tone mode.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DaymarkPalettes.forEach { preset ->
+                            FilterChip(
+                                selected = appearance.presetId == preset.id && appearance.mode == ThemeMode.DUAL_TONE,
+                                onClick = {
+                                    onAppearanceChange(appearance.copy(presetId = preset.id, mode = ThemeMode.DUAL_TONE))
+                                },
+                                label = { Text(preset.name) }
+                            )
+                        }
+                    }
+                }
+                ThemeStudioSection(
+                    title = "Custom palette",
+                    expanded = expandedSection == "custom",
+                    onToggle = { expandedSection = if (expandedSection == "custom") "" else "custom" }
+                ) {
+                    OutlinedTextField(
+                        value = customName, onValueChange = { customName = it.take(32) },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Palette name") }
+                    )
+                    OutlinedTextField(
+                        value = customPrimary, onValueChange = { customPrimary = it.take(7); paletteError = null },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Primary · HEX") }
+                    )
+                    OutlinedTextField(
+                        value = customSecondary, onValueChange = { customSecondary = it.take(7); paletteError = null },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Secondary · HEX") }
+                    )
+                    OutlinedTextField(
+                        value = customAccent, onValueChange = { customAccent = it.take(7); paletteError = null },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Accent · HEX") }
+                    )
+                    paletteError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    TextButton(
+                        onClick = {
+                            if (listOf(customPrimary, customSecondary, customAccent).all(validHex::matches) && customName.isNotBlank()) {
+                                onAppearanceChange(
+                                    appearance.copy(
+                                        presetId = "custom",
+                                        customName = customName.trim(),
+                                        customPrimary = if (customPrimary.startsWith("#")) customPrimary else "#$customPrimary",
+                                        customSecondary = if (customSecondary.startsWith("#")) customSecondary else "#$customSecondary",
+                                        customAccent = if (customAccent.startsWith("#")) customAccent else "#$customAccent"
+                                    )
+                                )
+                                paletteError = null
+                            } else {
+                                paletteError = "Enter a name and three six-digit HEX colours."
+                            }
+                        }
+                    ) { Text("Apply custom palette") }
+                }
+                ThemeStudioSection(
+                    title = "Advanced controls",
+                    expanded = expandedSection == "advanced",
+                    onToggle = { expandedSection = if (expandedSection == "advanced") "" else "advanced" }
+                ) {
+                    Text("Theme changes preview immediately. Your current palette is saved on this device.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = {
+                        onAppearanceChange(ThemeAppearance())
+                        customName = "My palette"
+                        customPrimary = "#5055C8"
+                        customSecondary = "#B94F83"
+                        customAccent = "#B66C20"
+                    }) { Text("Restore Daymark default") }
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
         Text("Daymark · 0.4.0", style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(18.dp))
+    }
+}
+
+@Composable
+private fun ThemeStudioSection(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Icon(
+                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = if (expanded) "Collapse $title" else "Expand $title"
+            )
+        }
+        if (expanded) {
+            Column(
+                Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) { content() }
+        }
+        HorizontalDivider()
     }
 }
 
