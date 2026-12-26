@@ -37,7 +37,7 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          sdkmanager --channel=3 --install "platforms;android-37" "build-tools;36.0.0"
+          sdkmanager --channel=3 --install "platforms;android-37.2" "build-tools;36.0.0"
 
       # AGP 9.1.1 supports Android 17 API 37; install the Cinnamon Bun preview SDK.
       - name: Set up Gradle 9.3.1
