@@ -5,6 +5,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.withTransaction
 import dev.neozil.daymark.data.LegacyBackupManager
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -22,11 +23,12 @@ data class LegacyImportSummary(
     val activitySessions: Int,
     val wellnessEntries: Int,
     val savedPalettes: Int,
+    val preferences: Int,
     val quarantinedPaletteRecords: Int,
     val alreadyImported: Boolean
 ) {
     val totalRecords: Int
-        get() = habits + habitLogs + sleepSessions + activitySessions + wellnessEntries + savedPalettes
+        get() = habits + habitLogs + sleepSessions + activitySessions + wellnessEntries + savedPalettes + preferences
 }
 
 class LegacyImportException(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -55,8 +57,8 @@ class LegacyRoomImporter(
         val activity: List<RoomActivitySessionEntity>,
         val wellness: List<RoomWellnessEntryEntity>,
         val palettes: List<RoomSavedPaletteEntity>,
-        val issues: List<RoomMigrationIssueEntity>,
-        val preferencesCount: Int
+        val appPreferences: List<RoomAppPreferenceEntity>,
+        val issues: List<RoomMigrationIssueEntity>
     )
 
     suspend fun importAfterVerifiedBackup(): LegacyImportSummary {
@@ -131,6 +133,7 @@ class LegacyRoomImporter(
             activitySessions = snapshot.activity.size,
             wellnessEntries = snapshot.wellness.size,
             savedPalettes = snapshot.palettes.size,
+            preferences = snapshot.appPreferences.size,
             quarantinedPaletteRecords = snapshot.issues.size,
             alreadyImported = false
         )
@@ -156,6 +159,7 @@ class LegacyRoomImporter(
                 target.activitySessions().insertAll(snapshot.activity)
                 target.wellnessEntries().insertAll(snapshot.wellness)
                 target.savedPalettes().insertAll(snapshot.palettes)
+                target.appPreferences().insertAll(snapshot.appPreferences)
                 target.migrationIssues().insertAll(snapshot.issues)
 
                 target.migrationMetadata().insert(
@@ -183,6 +187,7 @@ class LegacyRoomImporter(
                             put("activitySessions", snapshot.activity.size)
                             put("wellnessEntries", snapshot.wellness.size)
                             put("savedPalettes", snapshot.palettes.size)
+                            put("preferences", snapshot.appPreferences.size)
                             put("quarantinedPaletteRecords", snapshot.issues.size)
                         }.toString()
                     )
@@ -208,6 +213,7 @@ class LegacyRoomImporter(
         "activity_sessions" to target.activitySessions().count(),
         "wellness_entries" to target.wellnessEntries().count(),
         "saved_palettes" to target.savedPalettes().count(),
+        "app_preferences" to target.appPreferences().count(),
         "migration_issues" to target.migrationIssues().count()
     )
 
@@ -229,6 +235,7 @@ class LegacyRoomImporter(
             activitySessions = counts.getValue("activity_sessions").toInt(),
             wellnessEntries = counts.getValue("wellness_entries").toInt(),
             savedPalettes = counts.getValue("saved_palettes").toInt(),
+            preferences = counts.getValue("app_preferences").toInt(),
             quarantinedPaletteRecords = issueCount,
             alreadyImported = alreadyImported
         )
@@ -241,6 +248,7 @@ class LegacyRoomImporter(
             result.activitySessions != expected.getInt("activitySessions") ||
             result.wellnessEntries != expected.getInt("wellnessEntries") ||
             result.savedPalettes != expected.getInt("savedPalettes") ||
+            result.preferences != expected.getInt("preferences") ||
             result.quarantinedPaletteRecords != expected.getInt("quarantinedPaletteRecords")
         ) {
             throw LegacyImportException("Room record counts no longer match the committed migration report.")
@@ -257,6 +265,7 @@ class LegacyRoomImporter(
             "activity_sessions" to summary.activitySessions.toLong(),
             "wellness_entries" to summary.wellnessEntries.toLong(),
             "saved_palettes" to summary.savedPalettes.toLong(),
+            "app_preferences" to summary.preferences.toLong(),
             "migration_issues" to summary.quarantinedPaletteRecords.toLong()
         )
         if (counts != expected) {
@@ -446,6 +455,12 @@ class LegacyRoomImporter(
         }
 
         val preferences = app.getSharedPreferences("daymark_preferences", Context.MODE_PRIVATE)
+        val userPreferenceValues = preferences.all.filterKeys {
+            !it.startsWith("data_last_verified_backup_")
+        }
+        val appPreferenceRows = userPreferenceValues.map { (key, value) ->
+            encodePreference(key, value)
+        }
         val savedPaletteStrings = preferences.getStringSet("theme_saved_palettes", emptySet()).orEmpty()
         val paletteIssues = mutableListOf<RoomMigrationIssueEntity>()
         val paletteRows = savedPaletteStrings.mapNotNull { raw ->
@@ -484,8 +499,8 @@ class LegacyRoomImporter(
             activity = activity,
             wellness = wellness,
             palettes = paletteRows.distinctBy { it.id },
-            issues = paletteIssues.distinctBy { it.id },
-            preferencesCount = preferences.all.size
+            appPreferences = appPreferenceRows,
+            issues = paletteIssues.distinctBy { it.id }
         )
     }
 
@@ -519,6 +534,26 @@ class LegacyRoomImporter(
         } catch (error: Exception) {
             throw LegacyImportException("Invalid ISO date in $field. Import was stopped without changing the source data.", error)
         }
+    }
+
+    private fun encodePreference(key: String, value: Any?): RoomAppPreferenceEntity {
+        val (type, encoded) = when (value) {
+            is String -> "string" to JSONObject.quote(value)
+            is Boolean -> "boolean" to value.toString()
+            is Int -> "int" to value.toString()
+            is Long -> "long" to value.toString()
+            is Float -> "float" to value.toString()
+            is Set<*> -> {
+                val values = JSONArray()
+                value.filterIsInstance<String>().sorted().forEach(values::put)
+                "string_set" to values.toString()
+            }
+            null -> "null" to JSONObject.NULL.toString()
+            else -> throw LegacyImportException(
+                "Unsupported legacy preference value for key '$key'. Import was stopped so the setting is not silently dropped."
+            )
+        }
+        return RoomAppPreferenceEntity(key = key, valueType = type, valueJson = encoded)
     }
 
     private fun normalizeHex(value: String): String? {
