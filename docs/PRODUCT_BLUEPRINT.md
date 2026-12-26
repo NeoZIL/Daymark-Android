@@ -1,8 +1,8 @@
 # Daymark product blueprint — multi-reference specification
 
-**Revision:** 1.2  
+**Revision:** 1.3  
 **Research date:** 26 December 2026  
-**Status:** Updated with responsive dashboard tiles, coordinated visual design, and expanded Sleep & Rest interactions; staged implementation continues.
+**Status:** Product requirements and the 0.4.1 interaction refinement are approved; implementation is planned on a separate branch and has not started.
 
 Daymark is an original Android habit and personal-progress product. No single reference app is the base. The uploaded videos, Habitual, Loop, Asusual, Kadam, Streak, Tsuzuku and Habitized are independent references for selected interactions, feature behaviours and design patterns.
 
