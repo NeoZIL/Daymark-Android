@@ -23,7 +23,7 @@ Daymark is an original Android habit and personal-progress product. No single re
 - Date header and a day/week/grid view selector.
 - Large, animated dotted daily-completion indicator with a distinct 100% “Daily goal reached” state.
 - A “Today’s Progress” section with completed-goal count and a compact progress bar.
-- A horizontally swipeable habit deck with one full-width habit card per page, like home-screen pages; each swipe reveals the next saved habit. Cards retain type-specific controls and stable per-habit styling. Each card has one configured quick-add action rather than a row of arbitrary example amounts.
+- A vertically scrolling, responsive two-column habit grid. Each card keeps its type-specific controls and stable per-habit styling. Per-habit width and height settings determine whether a card occupies a half-width or full-width grid row and one or two grid-height units. This habit grid is separate from the horizontal pager used to move between the four primary app destinations.
 - Each habit can choose its card density and dimensions independently: 1 or 2 rows and 1 or 2 content columns. These values persist with the habit, and the Today pager animates its card height when a different habit page is selected.
 - The daily progress indicator is segmented by scheduled habit and the optional Sleep goal. Each segment represents actual partial progress; the row below exposes each contribution's percentage instead of treating every incomplete habit as zero.
 - Habit editing offers a wider adaptive dialog, icon-only symbol chips with accessible names, and an expanded set of Material-friendly accent/container colour pairs.
@@ -353,3 +353,16 @@ Any future code reuse requires a fresh review of the exact file's copyright, lic
 - Derive History and Insights from saved records rather than maintaining separate totals.
 - Reject duplicate active timed sessions and completed sessions shorter than one minute.
 - Validate migrations, goal math, night-window overlap, unit conversion, schedule-aware streaks, back navigation and build variants in CI. Physical-device visual/gesture testing remains a separate release gate.
+
+
+## 0.4.1 approved interaction and presentation refinement
+
+The approved implementation details, source baseline, navigation contract, layout mappings, acceptance tests, regression requirements and evidence-based status ledger are maintained in [Implementation Blueprint 0.4.1](IMPLEMENTATION_BLUEPRINT_0.4.1.md).
+
+This addendum resolves the previous swipe wording:
+- Horizontal swiping applies to the four primary destinations only: Today, Habits, History and Insights, in that finite order. It does not wrap at either end.
+- The Today habit collection remains a vertically scrolling responsive two-column grid. It is not a full-width horizontally swipeable habit deck.
+- The dock and pager share one selected-destination state. Nested horizontal controls retain their own gesture handling.
+- Habit card geometry, Expressive/Compact/Minimal presentation and progress display remain independent choices.
+- Sleep Compact/Comfortable is a persisted, meaningful density preference with a live preview. Existing preference values remain compatible.
+- The 0.4.1 work is approved planning scope; no item is considered implemented or verified until the required tests, builds and device checks pass.
