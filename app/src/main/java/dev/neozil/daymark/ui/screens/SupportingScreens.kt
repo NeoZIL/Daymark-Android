@@ -855,14 +855,6 @@ private fun MetricCard(title: String, value: String, subtitle: String, modifier:
 fun SettingsScreen(
     darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit,
-    sleepGoalHours: Int,
-    onSleepGoalChange: (Int) -> Unit,
-    napGoalMinutes: Int,
-    onNapGoalChange: (Int) -> Unit,
-    bedtimeGoal: String,
-    onBedtimeGoalChange: (String) -> Unit,
-    wakeTimeGoal: String,
-    onWakeTimeGoalChange: (String) -> Unit,
     calorieGoalKcal: Int,
     onCalorieGoalChange: (Int) -> Unit,
     onBack: () -> Unit,
@@ -900,30 +892,6 @@ fun SettingsScreen(
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("Sleep goal", style = MaterialTheme.typography.titleMedium)
-                Text(if (sleepGoalHours == 0) "Disabled" else sleepGoalHours.toString() + " hours per night",
-                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                Slider(value = sleepGoalHours.toFloat(), onValueChange = { onSleepGoalChange(it.toInt()) },
-                    valueRange = 0f..12f, steps = 11)
-                Text("0 disables the goal. 8 hours is the default; this changes the target, not your bedtime.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                HorizontalDivider(Modifier.padding(vertical = 10.dp))
-                Text("Nap goal", style = MaterialTheme.typography.titleMedium)
-                Text(if (napGoalMinutes == 0) "Disabled" else "$napGoalMinutes minutes per day",
-                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                Slider(value = napGoalMinutes.toFloat(), onValueChange = { onNapGoalChange((it / 5f).toInt() * 5) },
-                    valueRange = 0f..240f, steps = 47)
-                Text("Optional daily daytime-rest target.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                HorizontalDivider(Modifier.padding(vertical = 10.dp))
-                Text("Bedtime and wake-up targets", style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(value = bedtimeGoal, onValueChange = onBedtimeGoalChange,
-                    modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Bedtime · HH:mm (optional)") })
-                OutlinedTextField(value = wakeTimeGoal, onValueChange = onWakeTimeGoalChange,
-                    modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Wake-up · HH:mm (optional)") })
-                Text("These are personal targets only. Sleep tracking always records actual start and wake times.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                HorizontalDivider(Modifier.padding(vertical = 10.dp))
                 Text("Calorie target", style = MaterialTheme.typography.titleMedium)
                 Text(if (calorieGoalKcal == 0) "Disabled" else "$calorieGoalKcal kcal per day",
                     style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
