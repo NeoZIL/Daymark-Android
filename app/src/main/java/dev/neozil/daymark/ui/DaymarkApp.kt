@@ -431,9 +431,9 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
             // positions the floating controls above the gesture-navigation inset.
             Column(
                 modifier = Modifier.fillMaxWidth()
+                    .testTag("floating-navigation-clear-area")
                     .navigationBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .testTag("floating-navigation-clear-area"),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (current == Destination.HABITS) {
