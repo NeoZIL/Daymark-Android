@@ -166,6 +166,7 @@ import dev.neozil.daymark.ui.theme.ThemeGradientDirection
 import dev.neozil.daymark.ui.theme.LocalDaymarkGradients
 import dev.neozil.daymark.data.WellnessEntry
 import dev.neozil.daymark.data.BackupExportSummary
+import dev.neozil.daymark.data.room.LegacyImportSummary
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -1227,6 +1228,7 @@ fun SettingsScreen(
     onAppearanceChange: (ThemeAppearance) -> Unit,
     onBack: () -> Unit,
     onExportBackup: suspend (Uri) -> BackupExportSummary,
+    onRehearseMigration: suspend () -> LegacyImportSummary,
     modifier: Modifier = Modifier
 ) {
     var expandedSection by rememberSaveable { mutableStateOf("presets") }
@@ -1240,6 +1242,8 @@ fun SettingsScreen(
     val coroutineScope = rememberCoroutineScope()
     var backupStatus by rememberSaveable { mutableStateOf("No verified backup created yet.") }
     var backupBusy by rememberSaveable { mutableStateOf(false) }
+    var migrationBusy by rememberSaveable { mutableStateOf(false) }
+    var migrationStatus by rememberSaveable { mutableStateOf("Migration rehearsal has not been run.") }
     val backupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
@@ -1317,6 +1321,41 @@ fun SettingsScreen(
                 ) {
                     Text(if (backupBusy) "Preparing backup…" else "Create verified backup")
                 }
+                val hasVerifiedBackup = themePreferences.getLong("data_last_verified_backup_at", 0L) > 0L
+                TextButton(
+                    enabled = hasVerifiedBackup && !backupBusy && !migrationBusy,
+                    onClick = {
+                        coroutineScope.launch {
+                            migrationBusy = true
+                            migrationStatus = "Checking backup and rehearsing import in a temporary database…"
+                            try {
+                                val result = onRehearseMigration()
+                                migrationStatus =
+                                    "Passed · ${result.habits} habits · ${result.habitLogs} logs · " +
+                                    "${result.sleepSessions} sleep sessions · ${result.activitySessions} activity sessions · " +
+                                    "${result.wellnessEntries} wellness entries · ${result.savedPalettes} palettes" +
+                                    if (result.quarantinedPaletteRecords > 0) {
+                                        " · ${result.quarantinedPaletteRecords} palette records need review"
+                                    } else {
+                                        " · no quarantined records"
+                                    } +
+                                    ". Original databases were not changed."
+                            } catch (error: Exception) {
+                                migrationStatus = "Rehearsal blocked: ${error.message ?: "Unknown error"}"
+                            } finally {
+                                migrationBusy = false
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (migrationBusy) "Rehearsing…" else "Verify migration safely")
+                }
+                Text(
+                    migrationStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (migrationStatus.startsWith("Rehearsal blocked")) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Text(
                     backupStatus,
                     style = MaterialTheme.typography.bodySmall,
