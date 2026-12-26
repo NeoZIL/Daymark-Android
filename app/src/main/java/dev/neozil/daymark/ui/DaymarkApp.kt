@@ -9,10 +9,15 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -365,40 +370,51 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                     tonalElevation = 3.dp,
                     shadowElevation = 7.dp
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(66.dp)
-                            .padding(horizontal = 5.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    val destinations = Destination.entries.filter { it.visible }
+                    val selectedIndex = destinations.indexOfFirst { item ->
+                        if (current == Destination.HABIT_DETAIL) item.name == previousDestinationName
+                        else current == item
+                    }.coerceAtLeast(0)
+                    BoxWithConstraints(
+                        Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 5.dp, vertical = 5.dp)
                     ) {
-                        Destination.entries.filter { it.visible }.forEach { item ->
-                            val selected = if (current == Destination.HABIT_DETAIL) {
-                                item.name == previousDestinationName
-                            } else current == item
-                            Surface(
-                                modifier = Modifier.weight(1f).fillMaxHeight()
-                                    .padding(horizontal = 2.dp)
-                                    .clickable { destinationName = item.name },
-                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                shape = CircleShape
-                            ) {
+                        val itemWidth = maxWidth / destinations.size
+                        val pillOffset by animateDpAsState(
+                            targetValue = itemWidth * selectedIndex,
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+                            label = "navigation-pill-position"
+                        )
+                        Surface(
+                            modifier = Modifier.offset(x = pillOffset).width(itemWidth).fillMaxHeight(),
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = CircleShape
+                        ) {}
+                        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                            destinations.forEachIndexed { index, item ->
+                                val selected = index == selectedIndex
+                                val tint by animateColorAsState(
+                                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+                                    label = "navigation-icon-tint"
+                                )
                                 Column(
-                                    modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp),
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                        .clickable { destinationName = item.name },
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
                                         item.icon,
                                         contentDescription = item.label,
-                                        tint = if (selected) MaterialTheme.colorScheme.onPrimary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = tint,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         item.label,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = tint,
                                         maxLines = 1
                                     )
                                 }
@@ -992,7 +1008,7 @@ private fun HabitEditorDialog(
                         countsTowardDailyGoal = countsTowardDailyGoal,
                         scheduleDays = scheduleDays.toList().sorted(),
                         widgetLayout = widgetLayout,
-                        widgetRows = widgetRows.coerceIn(0.5f, 2f),
+                        widgetRows = if (kind == HabitKind.CHECK) widgetRows.coerceIn(0.5f, 2f) else widgetRows.coerceIn(1f, 2f),
                         widgetColumns = widgetColumns.coerceIn(1, 2),
                         progressStyle = progressStyle,
                         measurementFrequency = measurementFrequency
