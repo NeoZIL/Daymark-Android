@@ -57,24 +57,24 @@ import kotlin.math.sin
 
 private val pickerHexPattern = Regex("^#?(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 
-private fun pickerColorFromHex(value: String): Color =
+internal fun pickerColorFromHex(value: String): Color =
     runCatching {
         Color(AndroidColor.parseColor(if (value.startsWith("#")) value else "#$value"))
     }.getOrDefault(Color(0xFF5055C8))
 
-private fun pickerHex(color: Color): String = "#%08X".format(color.toArgb())
+internal fun pickerHex(color: Color): String = "#%08X".format(color.toArgb())
 
-private fun pickerHsv(color: Color): FloatArray =
+internal fun pickerHsv(color: Color): FloatArray =
     FloatArray(3).also { AndroidColor.colorToHSV(color.toArgb(), it) }
 
-private fun pickerColorFromHsv(hue: Float, saturation: Float, value: Float, alpha: Int): Color =
+internal fun pickerColorFromHsv(hue: Float, saturation: Float, value: Float, alpha: Int): Color =
     Color(AndroidColor.HSVToColor(alpha.coerceIn(0, 255), floatArrayOf(
         hue.coerceIn(0f, 360f),
         saturation.coerceIn(0f, 1f),
         value.coerceIn(0f, 1f)
     )))
 
-private fun pickerHueAt(position: Offset, width: Float, height: Float): Float {
+internal fun pickerHueAt(position: Offset, width: Float, height: Float): Float {
     val centerX = width / 2f
     val centerY = height / 2f
     val radians = atan2(position.y - centerY, position.x - centerX)
