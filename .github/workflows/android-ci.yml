@@ -50,6 +50,14 @@ jobs:
           gradle --no-daemon :app:testDebugUnitTest
           gradle --no-daemon :app:assembleDebug :app:assembleRelease
 
+      - name: Run Compose navigation UI tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          script: gradle --no-daemon :app:connectedDebugAndroidTest
+
       - name: Report APK sizes
         run: |
           ls -lh app/build/outputs/apk/debug/*.apk
