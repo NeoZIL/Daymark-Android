@@ -278,8 +278,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
     }
 
     fun refreshAfter(
-        change: suspend () -> Unit,
-        afterCommit: () -> Unit = {}
+        afterCommit: () -> Unit = {},
+        change: suspend () -> Unit
     ) {
         scope.launch {
             var writeCommitted = false
