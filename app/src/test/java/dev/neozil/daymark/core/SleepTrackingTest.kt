@@ -72,6 +72,47 @@ class SleepTrackingTest {
         assertEquals(660L, SleepTracking.nightMinutesForWakeDate(session, date.plusDays(1), zone))
     }
 
+
+    @Test fun latestNightSessionRemainsAvailableAcrossTheFollowingDayBoundary() {
+        val start = date.plusDays(1).atTime(23, 27).atZone(zone).toInstant().toEpochMilli()
+        val wake = date.plusDays(2).atTime(7, 20).atZone(zone).toInstant().toEpochMilli()
+        val now = date.plusDays(2).atTime(10, 28).atZone(zone).toInstant().toEpochMilli()
+        val session = SleepSession(20, start, wake, SleepKind.NIGHT_SLEEP)
+
+        val latest = SleepTracking.latestNightSessions(listOf(session), now, zone)
+        assertEquals(listOf(session), latest)
+        val wakeDate = SleepTracking.sessionDate(latest.single(), zone)
+        assertEquals(date.plusDays(2), wakeDate)
+        assertEquals(473L, SleepTracking.nightMinutesForWakeDate(latest.single(), wakeDate, zone, now))
+    }
+
+    @Test fun latestNightSessionIgnoresFutureAndStaleRecords() {
+        val now = date.plusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val futureStart = date.plusDays(2).atTime(23, 0).atZone(zone).toInstant().toEpochMilli()
+        val futureEnd = date.plusDays(3).atTime(7, 0).atZone(zone).toInstant().toEpochMilli()
+        val staleStart = date.atTime(22, 0).atZone(zone).toInstant().toEpochMilli()
+        val staleEnd = date.plusDays(1).atTime(6, 0).atZone(zone).toInstant().toEpochMilli()
+        val future = SleepSession(21, futureStart, futureEnd, SleepKind.NIGHT_SLEEP)
+        val stale = SleepSession(22, staleStart, staleEnd, SleepKind.NIGHT_SLEEP)
+
+        assertEquals(emptyList<SleepSession>(), SleepTracking.latestNightSessions(listOf(future, stale), now, zone))
+    }
+
+    @Test fun latestNightSummaryGroupsMultipleSessionsByWakeDate() {
+        val startOne = date.plusDays(1).atTime(22, 0).atZone(zone).toInstant().toEpochMilli()
+        val endOne = date.plusDays(2).atTime(1, 0).atZone(zone).toInstant().toEpochMilli()
+        val startTwo = date.plusDays(2).atTime(2, 0).atZone(zone).toInstant().toEpochMilli()
+        val endTwo = date.plusDays(2).atTime(7, 0).atZone(zone).toInstant().toEpochMilli()
+        val now = date.plusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val first = SleepSession(23, startOne, endOne, SleepKind.NIGHT_SLEEP)
+        val second = SleepSession(24, startTwo, endTwo, SleepKind.NIGHT_SLEEP)
+
+        assertEquals(
+            listOf(first, second),
+            SleepTracking.latestNightSessions(listOf(first, second), now, zone)
+        )
+    }
+
     @Test fun completedSleepMustLastAtLeastOneMinute() {
         assertEquals(true, SleepTracking.validCompletedInterval(at(22), at(22, 1)))
         assertEquals(false, SleepTracking.validCompletedInterval(at(22), at(22, 0)))

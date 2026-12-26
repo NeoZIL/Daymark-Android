@@ -23,6 +23,34 @@ object SleepTracking {
         } else SleepKind.NAP
     }
 
+    /**
+     * Returns the latest overnight session group that is still relevant to the
+     * current "last night" summary. The 36-hour window covers a long sleep plus
+     * the following morning/day, while excluding stale history and future records.
+     * Multiple sessions with the same wake date are kept together.
+     */
+    fun latestNightSessions(
+        sessions: List<SleepSession>,
+        now: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        freshnessMillis: Long = 36L * 60L * 60L * 1000L
+    ): List<SleepSession> {
+        val recent = sessions.filter { session ->
+            if (session.kind != SleepKind.NIGHT_SLEEP || session.startAt > now) {
+                false
+            } else {
+                val endAt = session.endAt ?: now
+                endAt <= now && now - endAt <= freshnessMillis
+            }
+        }
+        val latest = recent.maxByOrNull { it.endAt ?: now } ?: return emptyList()
+        val latestWakeDate = Instant.ofEpochMilli(latest.endAt ?: now)
+            .atZone(zoneId).toLocalDate()
+        return recent.filter { session ->
+            Instant.ofEpochMilli(session.endAt ?: now).atZone(zoneId).toLocalDate() == latestWakeDate
+        }.sortedBy { it.startAt }
+    }
+
     /** Night sleep is attached to its wake-up date; naps to the day they started. */
     fun sessionDate(session: SleepSession, zoneId: ZoneId = ZoneId.systemDefault()): LocalDate {
         val timestamp = if (session.kind == SleepKind.NIGHT_SLEEP && session.endAt != null)
