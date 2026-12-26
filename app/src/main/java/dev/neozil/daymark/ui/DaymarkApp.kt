@@ -158,6 +158,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     var sleepCountsTowardDailyGoal by rememberSaveable { mutableStateOf(true) }
     var sleepCardCompact by rememberSaveable { mutableStateOf(true) }
     var calorieGoalKcal by rememberSaveable { mutableStateOf(0) }
+    var showCaloriesInInsights by rememberSaveable { mutableStateOf(true) }
+    var showWeightInInsights by rememberSaveable { mutableStateOf(true) }
     var weightFrequency by rememberSaveable { mutableStateOf(MeasurementFrequency.DAILY) }
     val preferences = remember(context) { context.getSharedPreferences("daymark_preferences", 0) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
@@ -192,6 +194,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
         sleepCountsTowardDailyGoal = preferences.getBoolean("sleep_daily_goal", true)
         sleepCardCompact = preferences.getBoolean("sleep_card_compact", true)
         calorieGoalKcal = preferences.getInt("calorie_goal_kcal", 0).coerceIn(0, 6000)
+        showCaloriesInInsights = preferences.getBoolean("insights_show_calories", true)
+        showWeightInInsights = preferences.getBoolean("insights_show_weight", true)
         weightFrequency = MeasurementFrequency.fromKey(preferences.getString("weight_frequency", "daily"))
     }
     LaunchedEffect(appreciation) {
@@ -483,6 +487,16 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 sleepSessions = sleepSessions,
                 calorieGoalKcal = calorieGoalKcal,
                 weightFrequency = weightFrequency,
+                showCalories = showCaloriesInInsights,
+                showWeight = showWeightInInsights,
+                onShowCaloriesChange = { visible ->
+                    showCaloriesInInsights = visible
+                    preferences.edit().putBoolean("insights_show_calories", visible).apply()
+                },
+                onShowWeightChange = { visible ->
+                    showWeightInInsights = visible
+                    preferences.edit().putBoolean("insights_show_weight", visible).apply()
+                },
                 onCalorieGoalChange = { value ->
                     calorieGoalKcal = value.coerceIn(0, 6000)
                     preferences.edit().putInt("calorie_goal_kcal", calorieGoalKcal).apply()
