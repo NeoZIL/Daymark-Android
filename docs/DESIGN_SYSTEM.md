@@ -74,3 +74,38 @@ Settings preview and screen application must be driven by a single persisted sty
 - Use a compact tonal capsule for the paired Start sleep / nap and Wake up & save actions. Match their height, padding, typography and icon alignment. Keep Add past sleep visually secondary.
 - Use shapes according to purpose: cards and metrics may use rounded/soft container shapes; only compact selectors, chips and suitable actions should use pill shapes. Do not turn every control into a capsule.
 - Preserve the global spacing, text styles, semantic color contrast, and system inset rules when content expands.
+
+
+## 0.4.1 navigation, density and interaction contract
+
+The detailed approved execution contract is [Implementation Blueprint 0.4.1](IMPLEMENTATION_BLUEPRINT_0.4.1.md). Apply these rules to every affected screen.
+
+### Four-destination navigation
+- Use one finite horizontal pager for Today, Habits, History and Insights, in that order. Left advances; right returns; neither edge wraps.
+- Dock taps and pager swipes stay synchronized. The selected dock capsule follows the pager's drag and settles with a restrained spring.
+- Settings and Habit Detail remain secondary routes, not pager pages.
+- Keep the Today habit grid vertical and responsive. Do not add a second horizontal habit deck.
+- Preserve page scroll positions and let nested horizontal controls consume their own gestures.
+
+### Meaningful card presentation modes
+- **Expressive:** strongest hierarchy, clear identity, value, useful context, visible progress and an obvious contextual action.
+- **Compact:** condensed but readable identity/value/progress/action; reduce secondary decoration, not essential information.
+- **Minimal:** quiet, low-chrome, information-first row-like hierarchy with a small progress cue and accessible action.
+- These modes must change component composition and information density. Changing only corner radius is not a valid implementation.
+- Card presentation mode, card footprint and progress display are independent settings.
+
+### Layout selection
+- Replace raw geometry labels with visual previews: Standard, Wide, Tall, Large and (where eligible) Quick check-in strip.
+- Preserve the existing `widgetRows` and `widgetColumns` mapping and saved values.
+- The preview must match the real Today two-column grid and the selected card footprint.
+
+### Sleep density
+- Compact prioritises the essential metrics, goal progress, primary action and a short history cue.
+- Comfortable uses more breathing room and explanatory context while preserving the same data and actions.
+- The selection previews the real card, saves to the existing `sleep_card_compact` preference and restores after restart.
+- Keep the working Start sleep / nap and Wake up & save tonal capsule.
+
+### Touch feedback and accessibility
+- Tap/long-press surfaces cover the intended card/row body; embedded actions and overflow controls remain independent.
+- Bound press indication to the actual rounded component shape. Do not remove ripple feedback to hide a square artefact.
+- Preserve 48dp touch-target intent, labels, focus/keyboard interaction, TalkBack semantics and reduced-motion behaviour.
