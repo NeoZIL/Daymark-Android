@@ -434,7 +434,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f).fillMaxHeight()
-                                        .clip(MaterialTheme.shapes.large)
+                                        .clip(CircleShape)
                                         .clickable {
                                             previousDestinationName = item.name
                                             destinationName = item.name
