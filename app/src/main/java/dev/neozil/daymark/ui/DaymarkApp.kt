@@ -1011,7 +1011,7 @@ private fun HabitEditorDialog(
                         countsTowardDailyGoal = countsTowardDailyGoal,
                         scheduleDays = scheduleDays.toList().sorted(),
                         widgetLayout = widgetLayout,
-                        widgetRows = widgetRows.coerceIn(1, 2),
+                        widgetRows = widgetRows.coerceIn(0.5f, 2f),
                         widgetColumns = widgetColumns.coerceIn(1, 2),
                         progressStyle = progressStyle,
                         measurementFrequency = measurementFrequency
