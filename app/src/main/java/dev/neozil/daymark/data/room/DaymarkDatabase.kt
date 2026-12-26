@@ -22,7 +22,8 @@ import androidx.room.RoomDatabase
         RoomSavedPaletteEntity::class,
         RoomOperationReceiptEntity::class,
         RoomMigrationMetadataEntity::class,
-        RoomMigrationIssueEntity::class
+        RoomMigrationIssueEntity::class,
+        RoomAppPreferenceEntity::class
     ],
     version = 1,
     exportSchema = true
@@ -37,6 +38,7 @@ abstract class DaymarkDatabase : RoomDatabase() {
     abstract fun operationReceipts(): RoomOperationReceiptDao
     abstract fun migrationMetadata(): RoomMigrationMetadataDao
     abstract fun migrationIssues(): RoomMigrationIssueDao
+    abstract fun appPreferences(): RoomAppPreferenceDao
 }
 
 /**
