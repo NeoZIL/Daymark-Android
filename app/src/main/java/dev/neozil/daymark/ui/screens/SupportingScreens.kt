@@ -1,5 +1,8 @@
 package dev.neozil.daymark.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.animateContentSize
@@ -130,6 +133,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
@@ -160,6 +164,8 @@ import dev.neozil.daymark.ui.theme.ThemeMode
 import dev.neozil.daymark.ui.theme.ThemeGradientDirection
 import dev.neozil.daymark.ui.theme.LocalDaymarkGradients
 import dev.neozil.daymark.data.WellnessEntry
+import dev.neozil.daymark.data.BackupExportSummary
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -1219,6 +1225,7 @@ fun SettingsScreen(
     appearance: ThemeAppearance,
     onAppearanceChange: (ThemeAppearance) -> Unit,
     onBack: () -> Unit,
+    onExportBackup: suspend (Uri) -> BackupExportSummary,
     modifier: Modifier = Modifier
 ) {
     var expandedSection by rememberSaveable { mutableStateOf("presets") }
@@ -1229,6 +1236,29 @@ fun SettingsScreen(
     var paletteError by rememberSaveable { mutableStateOf<String?>(null) }
     var colorPickerTarget by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var backupStatus by rememberSaveable { mutableStateOf("No verified backup created yet.") }
+    var backupBusy by rememberSaveable { mutableStateOf(false) }
+    val backupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri == null) {
+            backupStatus = "Backup cancelled."
+        } else {
+            coroutineScope.launch {
+                backupBusy = true
+                backupStatus = "Creating and verifying backup…"
+                try {
+                    val result = onExportBackup(uri)
+                    backupStatus = "Verified · ${result.recordCount} records · ${(result.archiveBytes / 1024.0).let { "%.1f KB".format(it) }}"
+                } catch (error: Exception) {
+                    backupStatus = "Backup failed: ${error.message ?: "Unknown error"}"
+                } finally {
+                    backupBusy = false
+                }
+            }
+        }
+    }
     val themePreferences = remember(context) { context.getSharedPreferences("daymark_preferences", 0) }
     var savedPalettes by remember {
         mutableStateOf(themePreferences.getStringSet("theme_saved_palettes", emptySet()).orEmpty().toList().sorted())
@@ -1260,6 +1290,38 @@ fun SettingsScreen(
                 Text("Offline by design", style = MaterialTheme.typography.titleMedium)
                 Text("Habits and progress are stored on this device.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(DaymarkSpacing.grid))
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Data safety", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Export your habits, dated logs, sleep and activity sessions, wellness records and app preferences to a file you control.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(
+                    enabled = !backupBusy,
+                    onClick = { backupLauncher.launch("Daymark-backup-${LocalDate.now()}.daymarkbackup") }
+                ) {
+                    Text(if (backupBusy) "Preparing backup…" else "Create verified backup")
+                }
+                Text(
+                    backupStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (backupStatus.startsWith("Backup failed")) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "The original databases are not changed by export. Keep a copy outside this device.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
         Spacer(Modifier.height(DaymarkSpacing.grid))
