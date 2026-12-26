@@ -1,6 +1,5 @@
 package dev.neozil.daymark
 
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -24,7 +23,7 @@ class PrimaryNavigationTest {
             composeRule.onAllNodesWithTag("selected-page-$label")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("selected-page-$label").assertExists()
+        composeRule.onNodeWithTag("selected-page-$label").fetchSemanticsNode()
     }
 
     @Test
