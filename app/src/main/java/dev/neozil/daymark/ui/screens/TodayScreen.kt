@@ -710,6 +710,9 @@ private fun SleepTrackerCard(
     val nightSessions = SleepTracking.latestNightSessions(sessions, nowMillis, zone)
     val wakeSession = nightSessions.filter { it.endAt != null }.maxByOrNull { it.endAt ?: 0L }
     val firstNightSession = nightSessions.minByOrNull { it.startAt }
+    val futureNightSession = sessions.filter {
+        it.kind == SleepKind.NIGHT_SLEEP && it.endAt != null && it.endAt > nowMillis
+    }.maxByOrNull { it.endAt ?: 0L }
     val lastNightRecordedMinutes = nightSessions.sumOf { SleepTracking.durationMinutes(it, nowMillis) }
     val todayNaps = sessions.filter {
         it.kind == SleepKind.NAP && SleepTracking.sessionDate(it, zone) == today
@@ -820,6 +823,15 @@ private fun SleepTrackerCard(
                             .format(DateTimeFormatter.ofPattern("d MMM"))
                     } ?: "No sleep start saved",
                     modifier = Modifier.weight(1f)
+                )
+            }
+            futureNightSession?.let { future ->
+                val futureWake = Instant.ofEpochMilli(future.endAt!!).atZone(zone)
+                Text(
+                    "Future-dated sleep · " + futureWake.format(DateTimeFormatter.ofPattern("d MMM, h:mm a")) +
+                        ". It isn't included in progress yet. Edit the history entry if this date is incorrect.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
                 )
             }
 
@@ -1165,6 +1177,9 @@ private fun SleepDetailsSheet(
     val nightSessions = SleepTracking.latestNightSessions(sessions, nowMillis, zone)
     val wakeSession = nightSessions.filter { it.endAt != null }.maxByOrNull { it.endAt ?: 0L }
     val firstNightSession = nightSessions.minByOrNull { it.startAt }
+    val futureNightSession = sessions.filter {
+        it.kind == SleepKind.NIGHT_SLEEP && it.endAt != null && it.endAt > nowMillis
+    }.maxByOrNull { it.endAt ?: 0L }
     val recordedMinutes = nightSessions.sumOf { SleepTracking.durationMinutes(it, nowMillis) }
     val wakeDate = nightSessions.lastOrNull()?.let {
         Instant.ofEpochMilli(it.endAt ?: nowMillis).atZone(zone).toLocalDate()
@@ -1231,6 +1246,15 @@ private fun SleepDetailsSheet(
                             .format(DateTimeFormatter.ofPattern("d MMM"))
                     } ?: "No sleep start saved",
                     modifier = Modifier.weight(1f)
+                )
+            }
+            futureNightSession?.let { future ->
+                val futureWake = Instant.ofEpochMilli(future.endAt!!).atZone(zone)
+                Text(
+                    "Future-dated sleep · " + futureWake.format(DateTimeFormatter.ofPattern("d MMM, h:mm a")) +
+                        ". It isn't included in progress yet. Edit the history entry if this date is incorrect.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
                 )
             }
 
