@@ -121,3 +121,15 @@ interface RoomMigrationIssueDao {
     @Query("SELECT COUNT(*) FROM migration_issues")
     suspend fun count(): Long
 }
+
+@Dao
+interface RoomAppPreferenceDao {
+    @Query("SELECT * FROM app_preferences ORDER BY key ASC")
+    suspend fun getAll(): List<RoomAppPreferenceEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(rows: List<RoomAppPreferenceEntity>)
+
+    @Query("SELECT COUNT(*) FROM app_preferences")
+    suspend fun count(): Long
+}
