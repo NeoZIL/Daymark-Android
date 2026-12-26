@@ -109,3 +109,15 @@ interface RoomMigrationMetadataDao {
     @Query("SELECT * FROM migration_metadata ORDER BY key ASC")
     suspend fun getAll(): List<RoomMigrationMetadataEntity>
 }
+
+@Dao
+interface RoomMigrationIssueDao {
+    @Query("SELECT * FROM migration_issues ORDER BY created_at ASC, id ASC")
+    suspend fun getAll(): List<RoomMigrationIssueEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(rows: List<RoomMigrationIssueEntity>)
+
+    @Query("SELECT COUNT(*) FROM migration_issues")
+    suspend fun count(): Long
+}
