@@ -184,7 +184,7 @@ fun TodayScreen(
             colors = CardDefaults.cardColors(containerColor = Color.Transparent),
             modifier = Modifier.fillMaxWidth()
                 .clip(MaterialTheme.shapes.extraLarge)
-                .background(LocalDaymarkGradients.current.hero)
+                .background(if (reached) LocalDaymarkGradients.current.successHero else LocalDaymarkGradients.current.hero)
                 .animateContentSize()
         ) {
             Column(
