@@ -142,11 +142,11 @@ fun DaymarkColorPicker(
                                 detectDragGestures { change, _ ->
                                     change.consume()
                                     val point = change.position
-                                    val radius = size.minDimension / 2f
+                                    val radius = minOf(size.width, size.height).toFloat() / 2f
                                     val dx = point.x - size.width / 2f
                                     val dy = point.y - size.height / 2f
                                     if (dx * dx + dy * dy <= radius * radius) {
-                                        val nextHue = pickerHueAt(point, size.width, size.height)
+                                        val nextHue = pickerHueAt(point, size.width.toFloat(), size.height.toFloat())
                                         val current = pickerHsv(color)
                                         color = pickerColorFromHsv(nextHue, current[1], current[2], AndroidColor.alpha(color.toArgb()))
                                     }
