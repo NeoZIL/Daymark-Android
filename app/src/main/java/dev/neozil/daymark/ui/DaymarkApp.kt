@@ -109,6 +109,9 @@ import dev.neozil.daymark.data.WellnessMetric
 import dev.neozil.daymark.data.HabitStore
 import dev.neozil.daymark.data.SleepStore
 import dev.neozil.daymark.data.LegacyBackupManager
+import dev.neozil.daymark.data.room.DaymarkDatabaseProvider
+import dev.neozil.daymark.data.room.LegacyImportSummary
+import dev.neozil.daymark.data.room.LegacyRoomImporter
 import dev.neozil.daymark.ui.screens.CalendarScreen
 import dev.neozil.daymark.ui.screens.HabitsScreen
 import dev.neozil.daymark.ui.screens.HabitDetailScreen
@@ -711,6 +714,29 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                             }
                         } finally {
                             // Reopen the existing stores even when export or verification fails.
+                            refreshAll()
+                        }
+                    }
+                },
+                onRehearseMigration = {
+                    dataMutex.withLock {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                // Keep the actual 0.4.1 stores authoritative. Import only
+                                // into an ephemeral Room database for record-parity rehearsal.
+                                store.close()
+                                sleepStore.close()
+                                activitySessionStore.close()
+                                wellnessStore.close()
+                                val rehearsalDb = DaymarkDatabaseProvider.createInMemory(context)
+                                try {
+                                    LegacyRoomImporter(context, rehearsalDb).importAfterVerifiedBackup()
+                                } finally {
+                                    rehearsalDb.close()
+                                }
+                            }
+                        } finally {
+                            // Re-open and refresh the existing live stores on success or failure.
                             refreshAll()
                         }
                     }
