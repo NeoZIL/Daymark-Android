@@ -2,19 +2,19 @@
 
 ## Design intent
 
-Daymark is an Android-native habit and personal-progress product. It should feel warm, clear, quietly optimistic and useful after the novelty wears off. Its identity is botanical and earthy, but its component behaviour follows Material 3 and Material 3 Expressive principles.
+Daymark is an Android-native habit and personal-progress product. It should feel warm, clear, quietly optimistic and useful after the novelty wears off. Its identity uses cobalt and periwinkle as core accents, supported by rose, warm amber and calm neutral surfaces. Its component behaviour follows Material 3 and Material 3 Expressive principles.
 
 Habitual, Loop, Asusual, Kadam and other independent projects inform selected interaction patterns. Their exact colour palettes, typefaces, screen compositions and assets are not copied.
 
 ## Foundations
 
-- Primary: forest green `#214A3A`.
-- Deep primary: `#17382D`.
-- Primary container: mint `#DDEDE0`.
-- Background: warm paper `#F6F7F1`.
-- Surface: soft white `#FFFEFA`.
-- Supporting accents: sky `#DDE9EE`, peach `#F5E2D2`, butter `#F2EBCB`.
-- Dark canvas: `#111914`.
+- Primary: cobalt `#5055C8`.
+- Deep primary: `#292D78`.
+- Primary container: periwinkle `#E7E8FF`.
+- Background: cool paper `#F8F7FC`.
+- Surface: soft white `#FFFBFF`.
+- Supporting accents: rose `#F8E2EF`, warm amber `#B66C20`, and coordinated cool neutrals.
+- Dark canvas: `#151529`.
 - Per-habit accent colours are stored on the habit and used with accessible foreground/container pairings.
 
 ## Shape language
@@ -61,3 +61,16 @@ The Style panel is planned as a live preview plus selectable controls:
 6. Icons: tiled, regular and fine density.
 
 Settings preview and screen application must be driven by a single persisted style model. A setting is not considered implemented if it only changes the preview.
+
+
+## Expanded dashboard tile interaction
+
+- A configurable dashboard tile has one canonical expanded detail experience.
+- Tapping the tile body opens that expanded experience.
+- Tapping the settings icon in the tile's top-right corner opens the same expanded experience with the settings section brought into focus.
+- Embedded primary actions (quick-add, check-in, start/stop, etc.) remain independent and must not trigger expansion.
+- Do not keep a second competing settings dialog for the same tile.
+- For Sleep & Rest, the expanded experience contains session summaries, active session controls, goals, preferences and history. Edit/Delete session actions belong with the relevant history entry inside this expanded experience, not in an overlapping popup on the compact dashboard.
+- Use a compact tonal capsule for the paired Start sleep / nap and Wake up & save actions. Match their height, padding, typography and icon alignment. Keep Add past sleep visually secondary.
+- Use shapes according to purpose: cards and metrics may use rounded/soft container shapes; only compact selectors, chips and suitable actions should use pill shapes. Do not turn every control into a capsule.
+- Preserve the global spacing, text styles, semantic color contrast, and system inset rules when content expands.
