@@ -134,7 +134,7 @@ fun DaymarkRoot() {
     val preferences = remember(context) {
         context.getSharedPreferences("daymark_preferences", 0)
     }
-    var darkTheme by rememberSaveable { mutableStateOf(systemDarkTheme) }
+    var darkTheme by rememberSaveable { mutableStateOf(preferences.getBoolean("appearance_dark", systemDarkTheme)) }
     var appearance by remember {
         mutableStateOf(
             ThemeAppearance(
@@ -154,7 +154,10 @@ fun DaymarkRoot() {
     DaymarkTheme(darkTheme = darkTheme, appearance = appearance) {
         DaymarkApp(
             darkTheme = darkTheme,
-            onDarkThemeChange = { darkTheme = it },
+            onDarkThemeChange = { enabled ->
+                darkTheme = enabled
+                preferences.edit().putBoolean("appearance_dark", enabled).apply()
+            },
             themeAppearance = appearance,
             onThemeAppearanceChange = { updated ->
                 appearance = updated
@@ -205,7 +208,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
     var calorieGoalKcal by rememberSaveable { mutableStateOf(0) }
     var showCaloriesInInsights by rememberSaveable { mutableStateOf(true) }
     var showWeightInInsights by rememberSaveable { mutableStateOf(true) }
-    var weightFrequency by rememberSaveable { mutableStateOf(MeasurementFrequency.DAILY) }
+    var weightRangeDays by rememberSaveable { mutableIntStateOf(30) }
     val preferences = remember(context) { context.getSharedPreferences("daymark_preferences", 0) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var editingHabit by remember { mutableStateOf<HabitRecord?>(null) }
@@ -241,7 +244,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
         calorieGoalKcal = preferences.getInt("calorie_goal_kcal", 0).coerceIn(0, 6000)
         showCaloriesInInsights = preferences.getBoolean("insights_show_calories", true)
         showWeightInInsights = preferences.getBoolean("insights_show_weight", true)
-        weightFrequency = MeasurementFrequency.fromKey(preferences.getString("weight_frequency", "daily"))
+        weightRangeDays = preferences.getInt("weight_range_days", 30).let { if (it in listOf(7, 30, 90)) it else 30 }
     }
     LaunchedEffect(appreciation) {
         appreciation?.let { message ->
@@ -542,7 +545,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                 calorieEntries = calorieEntries, weightEntries = weightEntries,
                 sleepSessions = sleepSessions,
                 calorieGoalKcal = calorieGoalKcal,
-                weightFrequency = weightFrequency,
+                weightRangeDays = weightRangeDays,
                 showCalories = showCaloriesInInsights,
                 showWeight = showWeightInInsights,
                 onShowCaloriesChange = { visible ->
@@ -557,9 +560,9 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                     calorieGoalKcal = value.coerceIn(0, 6000)
                     preferences.edit().putInt("calorie_goal_kcal", calorieGoalKcal).apply()
                 },
-                onWeightFrequencyChange = { frequency ->
-                    weightFrequency = frequency
-                    preferences.edit().putString("weight_frequency", frequency.key).apply()
+                onWeightRangeChange = { days ->
+                    weightRangeDays = days.coerceIn(7, 90)
+                    preferences.edit().putInt("weight_range_days", weightRangeDays).apply()
                 },
                 onAddCalories = { amount, note ->
                     refreshAfter { withContext(Dispatchers.IO) { wellnessStore.addCalories(LocalDate.now(), amount, note) } }
@@ -568,14 +571,9 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                     val date = LocalDate.now()
                     refreshAfter {
                         withContext(Dispatchers.IO) {
-                            val existing = weightEntries.firstOrNull { entry ->
-                                val logged = runCatching { LocalDate.parse(entry.date) }.getOrNull() ?: return@firstOrNull false
-                                when (weightFrequency) {
-                                    MeasurementFrequency.DAILY -> logged == date
-                                    MeasurementFrequency.WEEKLY -> logged.minusDays((logged.dayOfWeek.value - 1).toLong()) == date.minusDays((date.dayOfWeek.value - 1).toLong())
-                                    MeasurementFrequency.MONTHLY -> YearMonth.from(logged) == YearMonth.from(date)
-                                }
-                            }
+                            // One measurement per calendar date. The selected history range never changes
+                            // the recording cadence or silently overwrites a prior week/month reading.
+                            val existing = weightEntries.firstOrNull { it.date == date.toString() }
                             if (existing != null) wellnessStore.updateEntry(existing.id, date.toString(), amount, unit)
                             else wellnessStore.addWeight(date, amount, unit)
                         }
