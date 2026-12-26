@@ -124,6 +124,8 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.roundToInt
@@ -194,6 +196,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
     val activitySessionStore = remember(context) { ActivitySessionStore(context.applicationContext) }
     val wellnessStore = remember(context) { WellnessStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
+    val dataMutex = remember { Mutex() }
     val today = LocalDate.now()
     val todayKey = today.toString()
     var destinationName by rememberSaveable { mutableStateOf(Destination.TODAY.name) }
@@ -243,7 +246,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
         weightEntries = withContext(Dispatchers.IO) { wellnessStore.getEntries(WellnessMetric.BODY_WEIGHT, today.minusDays(365).toString(), todayKey) }
     }
 
-    LaunchedEffect(store, todayKey) { refreshAll() }
+    LaunchedEffect(store, todayKey) { dataMutex.withLock { refreshAll() } }
     LaunchedEffect(preferences) {
         sleepGoalHours = preferences.getInt("sleep_goal_hours", 8).coerceIn(0, 12)
         napGoalMinutes = preferences.getInt("nap_goal_minutes", 0).coerceIn(0, 240)
@@ -272,8 +275,10 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
 
     fun refreshAfter(change: suspend () -> Unit) {
         scope.launch {
-            change()
-            refreshAll()
+            dataMutex.withLock {
+                change()
+                refreshAll()
+            }
         }
     }
 
@@ -355,25 +360,29 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
     val onEditSleepSession: (SleepSession, Long, Long, SleepKind, (Boolean) -> Unit) -> Unit =
         { session, startAt, endAt, kind, onResult ->
             scope.launch {
-                val saved = runCatching {
-                    withContext(Dispatchers.IO) {
-                        sleepStore.editSession(session.id, startAt, endAt, kind)
-                    }
-                }.getOrDefault(false)
-                if (saved) runCatching { refreshAll() }
-                onResult(saved)
+                dataMutex.withLock {
+                    val saved = runCatching {
+                        withContext(Dispatchers.IO) {
+                            sleepStore.editSession(session.id, startAt, endAt, kind)
+                        }
+                    }.getOrDefault(false)
+                    if (saved) runCatching { refreshAll() }
+                    onResult(saved)
+                }
             }
         }
     val onAddSleepSession: (Long, Long, SleepKind, (Boolean) -> Unit) -> Unit =
         { startAt, endAt, kind, onResult ->
             scope.launch {
-                val saved = runCatching {
-                    withContext(Dispatchers.IO) {
-                        sleepStore.addCompletedSession(startAt, endAt, kind)
-                    }
-                }.getOrNull()
-                if (saved != null) runCatching { refreshAll() }
-                onResult(saved != null)
+                dataMutex.withLock {
+                    val saved = runCatching {
+                        withContext(Dispatchers.IO) {
+                            sleepStore.addCompletedSession(startAt, endAt, kind)
+                        }
+                    }.getOrNull()
+                    if (saved != null) runCatching { refreshAll() }
+                    onResult(saved != null)
+                }
             }
         }
     val onDeleteSleepSession: (SleepSession) -> Unit = { session ->
@@ -642,18 +651,20 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                 onAppearanceChange = onThemeAppearanceChange,
                 onBack = { destinationName = previousDestinationName },
                 onExportBackup = { uri ->
-                    try {
-                        withContext(Dispatchers.IO) {
-                            // Close every live helper before snapshotting the raw SQLite files.
-                            store.close()
-                            sleepStore.close()
-                            activitySessionStore.close()
-                            wellnessStore.close()
-                            LegacyBackupManager.exportToUri(context, uri)
+                    dataMutex.withLock {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                // Close every live helper before snapshotting the raw SQLite files.
+                                store.close()
+                                sleepStore.close()
+                                activitySessionStore.close()
+                                wellnessStore.close()
+                                LegacyBackupManager.exportToUri(context, uri)
+                            }
+                        } finally {
+                            // Reopen the existing stores even when export or verification fails.
+                            refreshAll()
                         }
-                    } finally {
-                        // Reopen the existing stores even when export or verification fails.
-                        refreshAll()
                     }
                 },
                 modifier = screenModifier
