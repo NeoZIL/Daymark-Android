@@ -225,14 +225,7 @@ fun TodayScreen(
             }
         }
         Spacer(Modifier.height(22.dp))
-        Text("Today's Progress", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(5.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1f))
-            Text((progress * 100).toInt().toString() + "%",
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary)
-        }
+        Text("Progress by goal", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         DailyContributionBar(contributions, Modifier.fillMaxWidth())
         if (contributions.isNotEmpty()) {
