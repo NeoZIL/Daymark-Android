@@ -130,6 +130,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -154,6 +155,7 @@ import dev.neozil.daymark.ui.theme.DaymarkPalettes
 import dev.neozil.daymark.ui.theme.ThemeAppearance
 import dev.neozil.daymark.ui.theme.ThemeMode
 import dev.neozil.daymark.ui.theme.ThemeGradientDirection
+import dev.neozil.daymark.ui.theme.LocalDaymarkGradients
 import dev.neozil.daymark.data.WellnessEntry
 import java.time.LocalDate
 import java.time.YearMonth
@@ -1023,6 +1025,35 @@ fun SettingsScreen(
                                 onClick = { onAppearanceChange(appearance.copy(gradientDirection = direction)) },
                                 label = { Text(direction.title) }
                             )
+                        }
+                    }
+                    Text("Live gradient preview", style = MaterialTheme.typography.labelLarge)
+                    Box(
+                        Modifier.fillMaxWidth().height(84.dp)
+                            .clip(MaterialTheme.shapes.large)
+                            .background(LocalDaymarkGradients.current.hero)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "Daily goal progress",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "72% completed",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    currentPaletteName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
                         }
                     }
                 }
