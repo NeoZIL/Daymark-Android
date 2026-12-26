@@ -142,6 +142,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -1538,12 +1539,16 @@ fun SettingsScreen(
                             }
                         }
                         val primaryColor = Color(android.graphics.Color.parseColor(if (customPrimary.startsWith("#")) customPrimary else "#$customPrimary"))
+                        // Evaluate the selected ARGB colour after it is actually painted
+                        // over a Daymark surface; transparent HEX values must not receive
+                        // an artificially high contrast score from their raw RGB channels.
+                        val compositedPrimary = primaryColor.compositeOver(MaterialTheme.colorScheme.surface)
                         val lighter = Color.White
                         val darker = Color(0xFF171629)
-                        val lightContrast = (maxOf(lighter.luminance(), primaryColor.luminance()) + 0.05f) /
-                            (minOf(lighter.luminance(), primaryColor.luminance()) + 0.05f)
-                        val darkContrast = (maxOf(darker.luminance(), primaryColor.luminance()) + 0.05f) /
-                            (minOf(darker.luminance(), primaryColor.luminance()) + 0.05f)
+                        val lightContrast = (maxOf(lighter.luminance(), compositedPrimary.luminance()) + 0.05f) /
+                            (minOf(lighter.luminance(), compositedPrimary.luminance()) + 0.05f)
+                        val darkContrast = (maxOf(darker.luminance(), compositedPrimary.luminance()) + 0.05f) /
+                            (minOf(darker.luminance(), compositedPrimary.luminance()) + 0.05f)
                         Text(
                             if (maxOf(lightContrast, darkContrast) >= 4.5f) "Primary colour has readable text contrast."
                             else "Low text contrast. Choose a lighter or darker primary colour.",
