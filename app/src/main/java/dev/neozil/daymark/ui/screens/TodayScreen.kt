@@ -53,6 +53,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TodayScreen(
     habits: List<HabitRecord>,
@@ -138,13 +139,6 @@ fun TodayScreen(
         else -> "Wind down"
     }
     val reached = dailyStatus.allReached
-    val widgetPagerState = rememberPagerState(pageCount = { habits.size })
-    val selectedWidgetRows = habits.getOrNull(widgetPagerState.currentPage)?.widgetRows ?: 1
-    val widgetPagerHeight by animateDpAsState(
-        targetValue = if (selectedWidgetRows == 1) 154.dp else 236.dp,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 300f),
-        label = "habit-card-height"
-    )
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -228,31 +222,12 @@ fun TodayScreen(
                         else MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 Spacer(Modifier.height(11.dp))
-                Surface(
-                    color = (if (reached) MaterialTheme.colorScheme.tertiary
-                        else MaterialTheme.colorScheme.primary).copy(alpha = 0.13f),
-                    shape = CircleShape
-                ) {
-                    Text(
-                        when {
-                            reached -> "You're all caught up ✨"
-                            dailyStatus.eligibleCount == 0 -> "Nothing scheduled today"
-                            else -> (dailyStatus.eligibleCount - completed).coerceAtLeast(0).toString() + " left to go"
-                        },
-                        Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (reached) MaterialTheme.colorScheme.onTertiaryContainer
-                            else MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
             }
         }
         Spacer(Modifier.height(22.dp))
         Text("Today's Progress", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(5.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (dailyStatus.eligibleCount == 0) "No goals scheduled today" else completed.toString() + " of " + dailyStatus.eligibleCount + " goals reached",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             Text((progress * 100).toInt().toString() + "%",
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
@@ -310,13 +285,8 @@ fun TodayScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Your widgets", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Swipe between habits · tap to open · hold to edit", style = MaterialTheme.typography.bodySmall,
+                Text("Tap to open · hold to edit", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = CircleShape) {
-                Text(completed.toString() + "/" + dailyStatus.eligibleCount,
-                    Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -337,49 +307,37 @@ fun TodayScreen(
                 }
             }
         } else {
-            HorizontalPager(
-                state = widgetPagerState,
-                modifier = Modifier.fillMaxWidth().height(widgetPagerHeight),
-                key = { page -> habits[page].id }
-            ) { page ->
-                val habit = habits[page]
-                val total = todayTotals[habit.id] ?: 0
-                HabitProgressCard(
-                    habit, total, activeSessions[habit.id],
-                    { onAddProgress(habit.id, it) },
-                    { onUndoProgress(habit.id) },
-                    { onCustomProgress(habit) },
-                    { onOpenHabit(habit) },
-                    { onEditHabit(habit) },
-                    { onStartActivitySession(habit.id, habit.title) },
-                    { onStopActivitySession(habit.id) },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            if (habits.size > 1) {
-                Spacer(Modifier.height(11.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val cellGap = 12.dp
+                val cellWidth = (maxWidth - cellGap) / 2
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(cellGap),
+                    verticalArrangement = Arrangement.spacedBy(cellGap),
+                    maxItemsInEachRow = 2
                 ) {
-                    repeat(habits.size) { page ->
-                        Surface(
-                            color = if (page == widgetPagerState.currentPage) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant,
-                            shape = CircleShape,
-                            modifier = Modifier.padding(horizontal = 3.dp).size(
-                                width = if (page == widgetPagerState.currentPage) 18.dp else 6.dp,
-                                height = 6.dp
-                            )
-                        ) {}
+                    habits.forEach { habit ->
+                        val widthUnits = habit.widgetColumns.coerceIn(1, 2)
+                        val heightUnits = if (
+                            habit.kind == HabitKind.CHECK &&
+                            widthUnits == 2 &&
+                            habit.widgetRows == 0.5f
+                        ) 0.5f else habit.widgetRows.coerceIn(1f, 2f)
+                        val cardWidth = if (widthUnits == 2) maxWidth else cellWidth
+                        val cardHeight = cellWidth * heightUnits
+                        val total = todayTotals[habit.id] ?: 0
+                        HabitProgressCard(
+                            habit, total, activeSessions[habit.id],
+                            { onAddProgress(habit.id, it) },
+                            { onUndoProgress(habit.id) },
+                            { onCustomProgress(habit) },
+                            { onOpenHabit(habit) },
+                            { onEditHabit(habit) },
+                            { onStartActivitySession(habit.id, habit.title) },
+                            { onStopActivitySession(habit.id) },
+                            modifier = Modifier.width(cardWidth).height(cardHeight)
+                        )
                     }
-                    Spacer(Modifier.width(7.dp))
-                    Text(
-                        "${widgetPagerState.currentPage + 1} / ${habits.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         }
@@ -462,11 +420,12 @@ private fun HabitProgressCard(
     onStopSession: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val rows = habit.widgetRows.coerceIn(1, 2)
-    val columns = habit.widgetColumns.coerceIn(1, 2)
+    val heightUnits = habit.widgetRows.coerceIn(0.5f, 2f)
+    val isTickOncePill = habit.kind == HabitKind.CHECK &&
+        habit.widgetColumns == 2 && heightUnits == 0.5f
+    val compact = heightUnits <= 1f
     val complete = habit.goalEnabled && HabitProgress.isComplete(total, habit.target)
     val ratio = if (habit.goalEnabled) HabitProgress.progressRatio(total, habit.target) else 0f
-    val compact = rows == 1
     val shape = when (habit.widgetLayout) {
         WidgetLayout.EXPRESSIVE -> MaterialTheme.shapes.extraLarge
         WidgetLayout.COMPACT -> MaterialTheme.shapes.large
@@ -478,68 +437,71 @@ private fun HabitProgressCard(
     Card(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = modifier.fillMaxWidth().animateContentSize()
+        modifier = modifier.animateContentSize()
     ) {
-        Column(Modifier.fillMaxSize().padding(cardPadding)) {
+        if (isTickOncePill) {
             Row(
-                Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = onEdit),
-                verticalAlignment = Alignment.CenterVertically
+                Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Surface(
                     color = Color(habit.tintColor),
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.size(iconSize)
+                    shape = CircleShape,
+                    modifier = Modifier.size(34.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            iconFor(habit.iconKey), null,
-                            tint = Color(habit.accentColor),
-                            modifier = Modifier.size(if (compact) 21.dp else 25.dp)
-                        )
+                        Icon(iconFor(habit.iconKey), null, tint = Color(habit.accentColor), modifier = Modifier.size(19.dp))
                     }
                 }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(habit.title, style = MaterialTheme.typography.titleMedium,
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                    Text(habit.title, style = MaterialTheme.typography.titleSmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(habit.category, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(habit.category, style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
                 }
-                HabitProgressIndicator(habit.progressStyle, ratio, complete, Color(habit.accentColor))
+                FilledTonalButton(
+                    onClick = { onAdd(1) },
+                    enabled = !complete,
+                    modifier = Modifier.height(36.dp),
+                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 0.dp)
+                ) {
+                    Icon(Icons.Outlined.Check, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (complete) "Done" else "Check in")
+                }
             }
-
-            Spacer(Modifier.height(if (compact) 7.dp else 13.dp))
-            if (columns == 2) {
-                // Two-column mode is always a true side-by-side layout:
-                // metric + progress occupy the left cell, primary action the right.
+        } else {
+            Column(Modifier.fillMaxSize().padding(cardPadding)) {
                 Row(
-                    Modifier.fillMaxWidth().weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 14.dp),
+                    Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = onEdit),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 10.dp)
+                    Surface(
+                        color = Color(habit.tintColor),
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.size(iconSize)
                     ) {
-                        HabitCardValue(
-                            habit, total, activeSession, onUndo,
-                            Modifier.fillMaxWidth(), compact
-                        )
-                        HabitCardProgressBar(habit, ratio, Modifier.fillMaxWidth())
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                iconFor(habit.iconKey), null,
+                                tint = Color(habit.accentColor),
+                                modifier = Modifier.size(if (compact) 21.dp else 25.dp)
+                            )
+                        }
                     }
-                    Box(
-                        Modifier.weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        HabitCardAction(
-                            habit, complete, activeSession, onAdd, onCustom, onStartSession, onStopSession,
-                            Modifier.fillMaxWidth(), compact
-                        )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(habit.title, style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(habit.category, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    HabitProgressIndicator(habit.progressStyle, ratio, complete, Color(habit.accentColor))
                 }
-            } else {
-                // One-column mode places metric, progress and action in a single vertical track.
+                Spacer(Modifier.height(if (compact) 7.dp else 13.dp))
                 Column(Modifier.fillMaxWidth().weight(1f)) {
                     HabitCardValue(
                         habit, total, activeSession, onUndo,
@@ -812,7 +774,6 @@ private fun SleepTrackerCard(
                         Instant.ofEpochMilli(it).atZone(zone).toLocalDate()
                             .format(DateTimeFormatter.ofPattern("d MMM"))
                     } ?: "No wake time saved",
-                    sleptYesterday = if (lastNightRecordedMinutes > 0L) durationLabel(lastNightRecordedMinutes) else "—",
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -1166,7 +1127,6 @@ private fun SleepSettingsDialog(
 private fun SleepWakeSummaryTile(
     wakeValue: String,
     wakeDetail: String,
-    sleptYesterday: String,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -1174,34 +1134,15 @@ private fun SleepWakeSummaryTile(
         shape = MaterialTheme.shapes.large,
         modifier = modifier
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Wake-up", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(2.dp))
-                Text(wakeValue, style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(wakeDetail, style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.width(5.dp))
-            Column(
-                Modifier.width(59.dp),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text("Slept", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Text("yesterday", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Text(sleptYesterday, style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text("Wake-up", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(2.dp))
+            Text(wakeValue, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(wakeDetail, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
