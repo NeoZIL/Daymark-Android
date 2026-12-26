@@ -1,7 +1,7 @@
 # Daymark — Product Roadmap
 
 **Current milestone:** M3 — Expressive Today dashboard and tracking experiences  
-**Current version:** 0.3.0 — feature-branch implementation; CI verification in progress
+**Current version:** 0.4.0 — development build; 0.4.1 interaction refinement approved for planning, not yet implemented or released
 
 The detailed product requirements, individual micro-features, interaction definitions and acceptance criteria live in [docs/PRODUCT_BLUEPRINT.md](docs/PRODUCT_BLUEPRINT.md).
 
@@ -25,7 +25,7 @@ The detailed product requirements, individual micro-features, interaction defini
 - [ ] Add database migration/instrumentation tests and app UI tests.
 - [ ] Verify the UI on a physical Android device.
 
-## M2 — Habit management (current)
+## M2 — Habit management (foundation delivered; remaining work listed below)
 - [x] Shared Create / Edit habit form.
 - [x] Open individual habit detail page.
 - [x] Active / Archived habit library.
@@ -92,3 +92,56 @@ The detailed product requirements, individual micro-features, interaction defini
 ## Definition of done
 
 A feature is not complete when only its screen exists. It must persist correctly, handle empty/loading/error states, support editing and recovery where appropriate, expose accessible controls, have tests for its domain behaviour and pass the debug and release CI build.
+
+
+## 0.4.1 — Approved interaction and expressive UI refinement
+
+**Execution specification:** [docs/IMPLEMENTATION_BLUEPRINT_0.4.1.md](docs/IMPLEMENTATION_BLUEPRINT_0.4.1.md)  
+**Baseline:** `fix/daymark-0.4-layout-sleep-insights` at `ed405e6`  
+**Planning branch:** `plan/daymark-0.4.1-expressive-interaction-refinement`
+
+The following items are approved but remain **Not started** until source implementation begins.
+
+### Phase 0 — Baseline and regression guard
+- [x] Inspect the 0.4 source, current blueprint, design system and roadmap.
+- [x] Record the exact source baseline and preserve `main`.
+- [x] Finalise the interaction/navigation acceptance specification.
+- [ ] Reconfirm branch head and run baseline tests/build before source edits.
+
+### Phase 1 — Touch interactions
+- [ ] Make the full Today habit-card body tappable and long-press editable.
+- [ ] Make the full Habits row body tappable and long-press editable.
+- [ ] Keep embedded actions and overflow menus independent.
+- [ ] Fix shape-bounded dock/card press feedback without removing ripple.
+- [ ] Add and pass touch/semantics regression tests.
+
+### Phase 2 — Four-destination pager
+- [ ] Add finite Today → Habits → History → Insights horizontal paging.
+- [ ] No wrap-around at Today or Insights.
+- [ ] Synchronise dock taps, swipe page and moving selected indicator.
+- [ ] Keep Settings and Habit Detail as secondary routes.
+- [ ] Preserve page scroll state and nested horizontal controls.
+- [ ] Add and pass navigation/gesture UI tests.
+
+### Phase 3 — Habit card presentation
+- [ ] Replace raw grid-coordinate chips with visual layout previews.
+- [ ] Retain Standard/Wide/Tall/Large mappings and eligible Quick check-in strip.
+- [ ] Make Expressive, Compact and Minimal meaningfully different.
+- [ ] Keep size, style and progress display independent and persisted.
+- [ ] Add and pass layout/persistence UI tests.
+
+### Phase 4 — Sleep density and motion
+- [ ] Give Compact and Comfortable materially different information hierarchy.
+- [ ] Add live visual previews and correct save/discard behaviour.
+- [ ] Preserve the existing `sleep_card_compact` preference mapping.
+- [ ] Preserve sleep calculations, history and the working action capsule.
+- [ ] Verify reduced motion, font scaling and accessibility.
+
+### Phase 5 — Verification
+- [ ] Run all JVM unit tests.
+- [ ] Add/run Compose UI or instrumentation tests for navigation, interactions and preference persistence.
+- [ ] Build debug and release variants.
+- [ ] Verify the reported artefacts and gestures on a physical Android device.
+- [ ] Update the changelog and status ledger only with evidence-backed results.
+
+**Status rule:** Not started → In progress → Implemented → Verified. Code inspection alone is not verification. `Verified` requires source inspection, successful build and the relevant automated and runtime/regression tests. Report unavailable tests as unavailable.
