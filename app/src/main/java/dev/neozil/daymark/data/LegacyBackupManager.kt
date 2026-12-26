@@ -23,7 +23,8 @@ data class BackupExportSummary(
     val databaseCount: Int,
     val tableCount: Int,
     val recordCount: Long,
-    val verifiedAtMillis: Long
+    val verifiedAtMillis: Long,
+    val persistentReadPermission: Boolean
 )
 
 /**
@@ -109,7 +110,8 @@ object LegacyBackupManager {
                 databaseCount = manifest.getInt("databaseCount"),
                 tableCount = manifest.getInt("tableCount"),
                 recordCount = manifest.getLong("recordCount"),
-                verifiedAtMillis = verifiedAt
+                verifiedAtMillis = verifiedAt,
+                persistentReadPermission = persistedReadPermission
             )
         } finally {
             archive.delete()
