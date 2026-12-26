@@ -167,7 +167,11 @@ fun HabitDetailScreen(
                     Column(Modifier.weight(1f)) {
                         Text(habit.category.uppercase(), style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(habitGoal(habit), style = MaterialTheme.typography.titleMedium)
+                        Text(
+            if (habit.trackingMode == dev.neozil.daymark.core.TrackingMode.SESSION && !habit.goalEnabled)
+                "Freestyle time tracking" else habitGoal(habit),
+            style = MaterialTheme.typography.titleMedium
+        )
                     }
                     if (habit.archived) {
                         Text("Archived", style = MaterialTheme.typography.labelSmall,
@@ -283,7 +287,8 @@ fun HabitDetailScreen(
                                 Spacer(Modifier.weight(1f).height(38.dp))
                             } else {
                                 val value = totalsByDate[date.toString()] ?: 0
-                                val ratio = HabitProgress.progressRatio(value, habit.target)
+                                val ratio = if (habit.goalEnabled) HabitProgress.progressRatio(value, habit.target)
+                                    else if (value > 0) 1f else 0f
                                 val selected = date == selectedDate
                                 val dayColor = when {
                                     selected -> MaterialTheme.colorScheme.primary
@@ -334,8 +339,12 @@ fun HabitDetailScreen(
                     Column(Modifier.weight(1f)) {
                         Text(formatHabitValue(currentTotal, habit), style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            if (HabitProgress.isComplete(currentTotal, habit.target)) "Goal completed"
-                            else if (currentTotal > 0) "Partially complete" else "No entry recorded",
+                            when {
+                                habit.goalEnabled && HabitProgress.isComplete(currentTotal, habit.target) -> "Goal completed"
+                                !habit.goalEnabled && currentTotal > 0 -> "Time logged · no target"
+                                currentTotal > 0 -> "Partially complete"
+                                else -> "No entry recorded"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
