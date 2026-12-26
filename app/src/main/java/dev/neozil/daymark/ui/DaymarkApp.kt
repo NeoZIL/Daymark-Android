@@ -1023,6 +1023,15 @@ private fun HabitEditorDialog(
                                 label = { Text(style.name.lowercase().replaceFirstChar { it.uppercase() }) })
                         }
                     }
+                    Text(
+                        when (widgetLayout) {
+                            WidgetLayout.EXPRESSIVE -> "Prominent identity, supporting details, progress and a clear action."
+                            WidgetLayout.COMPACT -> "Condensed spacing with the essential value, progress and action."
+                            WidgetLayout.MINIMAL -> "Quiet, low-chrome layout with a small progress cue and direct action."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Text("Card size", style = MaterialTheme.typography.labelLarge)
                     val sizeOptions = buildList {
                         add(Triple("Standard", 1f, 1))
