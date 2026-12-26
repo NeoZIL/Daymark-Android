@@ -108,6 +108,58 @@ object LegacyBackupManager {
     }
 
     /**
+     * Reopens the user-selected backup at migration time. A saved success timestamp
+     * alone is insufficient: the URI must still be readable, the whole archive must
+     * pass entry/checksum validation, and its manifest fingerprint must match the
+     * fingerprint recorded when the app verified the destination.
+     */
+    @Throws(IOException::class)
+    internal fun verifyLastBackup(context: Context): JSONObject {
+        val appContext = context.applicationContext
+        val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+        val uriString = preferences.getString("data_last_verified_backup_uri", null)
+            ?.takeIf { it.isNotBlank() }
+            ?: throw IOException("The last verified backup location is missing. Create a new backup before migration.")
+        val expectedArchiveHash = preferences.getString("data_last_verified_backup_archive_sha256", null)
+            ?.takeIf { it.isNotBlank() }
+            ?: throw IOException("The last verified backup checksum is missing. Create a new backup before migration.")
+        val expectedSourceFingerprint = preferences.getString("data_last_verified_backup_source_fingerprint", null)
+            ?.takeIf { it.isNotBlank() }
+            ?: throw IOException("The last verified backup source fingerprint is missing. Create a new backup before migration.")
+
+        val archive = File.createTempFile("daymark-backup-verify-", ".daymarkbackup", appContext.cacheDir)
+        try {
+            val uri = Uri.parse(uriString)
+            val input = appContext.contentResolver.openInputStream(uri)
+                ?: throw IOException("The last backup file is no longer accessible. Select or create a readable backup before migration.")
+            input.use { source -> FileOutputStream(archive).use { destination -> source.copyTo(destination) } }
+
+            val actualArchiveHash = sha256(FileInputStream(archive))
+            if (!actualArchiveHash.equals(expectedArchiveHash, ignoreCase = true)) {
+                throw IOException("The last backup file checksum has changed. Migration was blocked.")
+            }
+
+            verifyArchive(archive)
+            val manifest = ZipFile(archive).use { zip ->
+                val entry = zip.getEntry("manifest.json")
+                    ?: throw IOException("The last backup is missing its manifest.")
+                JSONObject(zip.getInputStream(entry).bufferedReader().use { it.readText() })
+            }
+            if (manifest.optString("format") != FORMAT_ID ||
+                manifest.optInt("formatVersion") != FORMAT_VERSION
+            ) {
+                throw IOException("The last backup format is not supported for migration.")
+            }
+            if (!manifest.optString("sourceFingerprint").equals(expectedSourceFingerprint, ignoreCase = true)) {
+                throw IOException("The last backup manifest does not match the recorded source fingerprint.")
+            }
+            return manifest
+        } finally {
+            archive.delete()
+        }
+    }
+
+    /**
      * Creates and independently verifies the ZIP in private cache. Exposed for
      * instrumentation tests; it never mutates the actual database files.
      */
