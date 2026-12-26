@@ -444,8 +444,6 @@ private fun GoalRing(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
 private fun HabitProgressCard(
     habit: HabitRecord,
     total: Int,
