@@ -1,6 +1,7 @@
 package dev.neozil.daymark.data
 
 import android.content.Context
+import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import org.json.JSONArray
@@ -83,9 +84,17 @@ object LegacyBackupManager {
             val manifest = ZipFile(archive).use { zip ->
                 JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().use { it.readText() })
             }
+            val persistedReadPermission = runCatching {
+                appContext.contentResolver.takePersistableUriPermission(
+                    destination,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+                true
+            }.getOrDefault(false)
             val verifiedAt = System.currentTimeMillis()
             val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
             val metadataSaved = preferences.edit()
+                .putBoolean("data_last_verified_backup_uri_read_persisted", persistedReadPermission)
                 .putLong("data_last_verified_backup_at", verifiedAt)
                 .putString("data_last_verified_backup_source_fingerprint", manifest.getString("sourceFingerprint"))
                 .putString("data_last_verified_backup_archive_sha256", actualHash)
@@ -126,6 +135,9 @@ object LegacyBackupManager {
         val expectedSourceFingerprint = preferences.getString("data_last_verified_backup_source_fingerprint", null)
             ?.takeIf { it.isNotBlank() }
             ?: throw IOException("The last verified backup source fingerprint is missing. Create a new backup before migration.")
+        if (!preferences.getBoolean("data_last_verified_backup_uri_read_persisted", false)) {
+            throw IOException("The selected document provider did not grant persistent read access. Create a backup in a location that permits later verification before migration.")
+        }
 
         val archive = File.createTempFile("daymark-backup-verify-", ".daymarkbackup", appContext.cacheDir)
         try {
