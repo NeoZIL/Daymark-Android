@@ -159,7 +159,13 @@ object LegacyBackupManager {
             put("applicationId", appContext.packageName)
             val packageInfo = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
             put("appVersionName", packageInfo.versionName ?: "unknown")
-            put("appVersionCode", if (android.os.Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else @Suppress("DEPRECATION") packageInfo.versionCode.toLong())
+            val versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                packageInfo.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                packageInfo.versionCode.toLong()
+            }
+            put("appVersionCode", versionCode)
             put("databaseCount", snapshots.size)
             put("tableCount", totalTables)
             put("recordCount", totalRecords)
