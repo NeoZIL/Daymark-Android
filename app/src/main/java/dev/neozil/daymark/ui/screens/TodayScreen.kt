@@ -15,7 +15,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -511,9 +510,17 @@ private fun HabitProgressCard(
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(habit.title, style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(habit.category, style = MaterialTheme.typography.bodySmall,
+                        Text(
+                            habit.title,
+                            style = when (habit.widgetLayout) {
+                                WidgetLayout.EXPRESSIVE -> MaterialTheme.typography.titleMedium
+                                WidgetLayout.COMPACT -> MaterialTheme.typography.titleSmall
+                                WidgetLayout.MINIMAL -> MaterialTheme.typography.labelLarge
+                            },
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(habit.category, style = if (minimal) MaterialTheme.typography.labelSmall
+                            else MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -803,7 +810,7 @@ private fun SleepTrackerCard(
                 Surface(
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.76f),
                     shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(if (compactCard) 40.dp else 48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
