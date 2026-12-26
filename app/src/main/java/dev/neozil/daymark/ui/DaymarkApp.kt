@@ -303,65 +303,70 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 modifier = Modifier.fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.End
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (current == Destination.HABITS) {
-                    FilledTonalButton(
-                        onClick = { showCreateDialog = true },
-                        modifier = Modifier.padding(bottom = 8.dp).height(44.dp),
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(7.dp))
-                        Text("New habit", style = MaterialTheme.typography.labelLarge)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        FilledTonalButton(
+                            onClick = { showCreateDialog = true },
+                            modifier = Modifier.padding(bottom = 8.dp).height(44.dp),
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text("New habit", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(64.dp)
-                        .padding(horizontal = 5.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 3.dp,
+                    shadowElevation = 7.dp
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(66.dp)
+                            .padding(horizontal = 5.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Destination.entries.filter { it.visible }.forEach { item ->
                             val selected = if (current == Destination.HABIT_DETAIL) {
                                 item.name == previousDestinationName
                             } else current == item
-                            Column(
+                            Surface(
                                 modifier = Modifier.weight(1f).fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .clickable { destinationName = item.name }
-                                    .padding(vertical = 3.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                                    .padding(horizontal = 2.dp)
+                                    .clickable { destinationName = item.name },
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                shape = CircleShape
                             ) {
-                                Surface(
-                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    shape = CircleShape
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
                                 ) {
-                                    androidx.compose.foundation.layout.Box(
-                                        modifier = Modifier.width(54.dp).height(31.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            item.icon,
-                                            contentDescription = item.label,
-                                            tint = if (selected) MaterialTheme.colorScheme.onPrimary
-                                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(21.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        item.icon,
+                                        contentDescription = item.label,
+                                        tint = if (selected) MaterialTheme.colorScheme.onPrimary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        item.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
                                 }
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    item.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (selected) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
                             }
                         }
                     }
+                }
             }
         }
     ) { innerPadding ->
@@ -857,23 +862,24 @@ private fun HabitEditorDialog(
                                 label = { Text(style.name.lowercase().replaceFirstChar { it.uppercase() }) })
                         }
                     }
-                    Text("Card rows", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        (1..2).forEach { value ->
-                            FilterChip(
-                                selected = widgetRows == value,
-                                onClick = { widgetRows = value },
-                                label = { Text("$value row" + if (value == 1) "" else "s") }
-                            )
-                        }
+                    Text("Card size", style = MaterialTheme.typography.labelLarge)
+                    val sizeOptions = buildList {
+                        add(Triple("1×1", 1f, 1))
+                        add(Triple("1×2", 1f, 2))
+                        add(Triple("2×1", 2f, 1))
+                        add(Triple("2×2", 2f, 2))
+                        if (kind == HabitKind.CHECK) add(Triple("½×2", 0.5f, 2))
                     }
-                    Text("Content columns", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        (1..2).forEach { value ->
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        sizeOptions.forEach { (label, heightUnits, widthUnits) ->
                             FilterChip(
-                                selected = widgetColumns == value,
-                                onClick = { widgetColumns = value },
-                                label = { Text("$value column" + if (value == 1) "" else "s") }
+                                selected = widgetRows == heightUnits && widgetColumns == widthUnits,
+                                onClick = {
+                                    widgetRows = heightUnits
+                                    widgetColumns = widthUnits
+                                },
+                                label = { Text(label) }
                             )
                         }
                     }
@@ -940,7 +946,7 @@ private fun HabitEditorDialog(
                         countsTowardDailyGoal = countsTowardDailyGoal,
                         scheduleDays = scheduleDays.toList().sorted(),
                         widgetLayout = widgetLayout,
-                        widgetRows = widgetRows.coerceIn(1, 2),
+                        widgetRows = widgetRows.coerceIn(0.5f, 2f),
                         widgetColumns = widgetColumns.coerceIn(1, 2),
                         progressStyle = progressStyle,
                         measurementFrequency = measurementFrequency
