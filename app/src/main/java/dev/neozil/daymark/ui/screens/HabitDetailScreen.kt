@@ -47,9 +47,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import dev.neozil.daymark.ui.theme.DaymarkSpacing
 import dev.neozil.daymark.core.HabitDaySummary
+import dev.neozil.daymark.ui.theme.DaymarkSpacing
 import dev.neozil.daymark.core.HabitKind
+import dev.neozil.daymark.ui.theme.DaymarkSpacing
 import dev.neozil.daymark.core.HabitProgress
+import dev.neozil.daymark.ui.theme.DaymarkSpacing
 import dev.neozil.daymark.core.HabitRecord
 import java.time.LocalDate
 import java.time.YearMonth
@@ -90,7 +94,7 @@ fun HabitDetailScreen(
     Column(
         modifier = modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = DaymarkSpacing.pageHorizontal)
     ) {
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -194,14 +198,14 @@ fun HabitDetailScreen(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             DetailMetric("Current streak", currentStreak.toString(), "days", Modifier.weight(1f))
             DetailMetric("Best streak", bestStreak.toString(), "days", Modifier.weight(1f))
             DetailMetric("Goal days", trackedDays.toString(), "completed", Modifier.weight(1f))
         }
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(DaymarkSpacing.sectionLarge))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Activity", style = MaterialTheme.typography.titleLarge)
@@ -289,7 +293,7 @@ fun HabitDetailScreen(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             shape = MaterialTheme.shapes.large,
