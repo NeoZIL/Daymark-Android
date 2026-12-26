@@ -287,9 +287,11 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                 dataMutex.withLock {
                     change()
                     writeCommitted = true
+                    // The data mutation is committed. Apply dialog/route/celebration
+                    // state now so a refresh failure cannot invite a duplicate save.
+                    afterCommit()
                     refreshAll()
                 }
-                afterCommit()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 val message = if (writeCommitted) {
@@ -680,7 +682,10 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                         onDelete = { deleteCandidate = it },
                         onSetEntry = { habitId, date, amount ->
                             refreshAfter {
-                                withContext(Dispatchers.IO) { store.setDailyTotal(habitId, date, amount) }
+                                val saved = withContext(Dispatchers.IO) {
+                                    store.setDailyTotal(habitId, date, amount)
+                                }
+                                check(saved) { "The historical habit entry could not be saved." }
                             }
                         },
                         modifier = screenModifier
