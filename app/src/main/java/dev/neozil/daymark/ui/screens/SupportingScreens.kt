@@ -144,6 +144,7 @@ import dev.neozil.daymark.core.SleepKind
 import dev.neozil.daymark.core.SleepSession
 import dev.neozil.daymark.core.SleepTracking
 import dev.neozil.daymark.core.TrackingMode
+import dev.neozil.daymark.ui.theme.DaymarkSpacing
 import dev.neozil.daymark.ui.theme.DaymarkPalettes
 import dev.neozil.daymark.ui.theme.ThemeAppearance
 import dev.neozil.daymark.ui.theme.ThemeMode
@@ -166,22 +167,22 @@ fun HabitsScreen(
     var showArchived by rememberSaveable { mutableStateOf(false) }
     val visibleHabits = if (showArchived) archivedHabits else habits
 
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Spacer(Modifier.height(18.dp))
+    Column(modifier = modifier.fillMaxSize().padding(horizontal = DaymarkSpacing.pageHorizontal)) {
+        Spacer(Modifier.height(DaymarkSpacing.pageTop))
         Text("Your habits", style = MaterialTheme.typography.headlineLarge)
         Text(
             if (showArchived) "Restorable habits, with their history intact"
             else "Shape your routines. Change them whenever life changes.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !showArchived, onClick = { showArchived = false },
                 label = { Text("Active (" + habits.size + ")") })
             FilterChip(selected = showArchived, onClick = { showArchived = true },
                 label = { Text("Archived (" + archivedHabits.size + ")") })
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(DaymarkSpacing.grid))
         if (visibleHabits.isEmpty()) {
             EmptyState(
                 if (showArchived) "Nothing archived" else "Your habit library is empty",
@@ -291,11 +292,11 @@ fun CalendarScreen(
     val summaries = remember(history) { history.associateBy { it.date } }
     val selectedSummary = summaries[selectedDate.toString()]
 
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Spacer(Modifier.height(18.dp))
+    Column(modifier = modifier.fillMaxSize().padding(horizontal = DaymarkSpacing.pageHorizontal)) {
+        Spacer(Modifier.height(DaymarkSpacing.pageTop))
         Text("Your history", style = MaterialTheme.typography.headlineLarge)
         Text("Every logged step, saved by date", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             shape = MaterialTheme.shapes.large,
@@ -488,8 +489,8 @@ fun InsightsScreen(
         ?.map { SleepTracking.durationMinutes(it) }?.average()?.toLong()
     val totalNapDuration = napSessionsInPeriod.sumOf { SleepTracking.durationMinutes(it) }
 
-    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
-        Spacer(Modifier.height(18.dp))
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = DaymarkSpacing.pageHorizontal)) {
+        Spacer(Modifier.height(DaymarkSpacing.pageTop))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Your progress", style = MaterialTheme.typography.headlineLarge)
@@ -499,12 +500,12 @@ fun InsightsScreen(
                 Icon(Icons.Outlined.Settings, contentDescription = "Insights settings")
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(DaymarkSpacing.grid))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = periodDays == 7, onClick = { periodDays = 7 }, label = { Text("7 days") })
             FilterChip(selected = periodDays == 30, onClick = { periodDays = 30 }, label = { Text("30 days") })
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(DaymarkSpacing.grid))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             MetricCard(
                 "Goal completion",
@@ -544,7 +545,7 @@ fun InsightsScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp)
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             shape = MaterialTheme.shapes.large,
@@ -580,7 +581,7 @@ fun InsightsScreen(
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         Text("Habit trends", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(7.dp))
         if (habits.isEmpty()) {
@@ -657,7 +658,7 @@ fun InsightsScreen(
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             shape = MaterialTheme.shapes.large,
@@ -691,7 +692,7 @@ fun InsightsScreen(
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         val todayCalories = calorieEntries.filter { it.date == today.toString() }.sumOf { it.value }
         val latestWeight = weightEntries.firstOrNull()
         val weightLast7 = weightEntries.filter { entry ->
@@ -751,7 +752,7 @@ fun InsightsScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(DaymarkSpacing.grid))
         }
         if (showWeight) {
             Card(
@@ -922,8 +923,8 @@ fun SettingsScreen(
     var customAccent by rememberSaveable { mutableStateOf(appearance.customAccent) }
     var paletteError by rememberSaveable { mutableStateOf<String?>(null) }
     val validHex = Regex("^#?[0-9a-fA-F]{6}$")
-    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
-        Spacer(Modifier.height(18.dp))
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = DaymarkSpacing.pageHorizontal)) {
+        Spacer(Modifier.height(DaymarkSpacing.pageTop))
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back") }
             Text("Settings", style = MaterialTheme.typography.headlineLarge)
@@ -950,7 +951,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(DaymarkSpacing.grid))
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             shape = MaterialTheme.shapes.large,
@@ -1079,10 +1080,10 @@ fun SettingsScreen(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(DaymarkSpacing.grid))
         Text("Daymark · 0.4.0", style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(DaymarkSpacing.pageTop))
     }
 }
 
