@@ -796,23 +796,64 @@ private fun HabitEditorDialog(
                     }
                 }
                 EditorSection("Goals and schedule") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Daily target", style = MaterialTheme.typography.titleSmall)
-                            Text("Optional. Turn it off to log without a target.", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val freestyleSession = trackingMode == TrackingMode.SESSION && !goalEnabled
+                    if (trackingMode == TrackingMode.SESSION) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Freestyle time tracking", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Track actual time spent with no daily duration target.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = freestyleSession,
+                                onCheckedChange = { freestyle ->
+                                    goalEnabled = !freestyle
+                                    if (freestyle) countsTowardDailyGoal = false
+                                }
+                            )
                         }
-                        Switch(checked = goalEnabled, onCheckedChange = { goalEnabled = it })
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Include in today's goal", style = MaterialTheme.typography.titleSmall)
-                            Text("Separate from long-term habit progress.", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Daily target", style = MaterialTheme.typography.titleSmall)
+                                Text("Optional. Turn it off to log without a target.", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = goalEnabled, onCheckedChange = { goalEnabled = it })
                         }
-                        Switch(checked = countsTowardDailyGoal, onCheckedChange = { countsTowardDailyGoal = it })
                     }
-                    if (kind != HabitKind.CHECK) {
+                    if (!freestyleSession) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Include in today's goal", style = MaterialTheme.typography.titleSmall)
+                                Text("Separate from long-term habit progress.", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = countsTowardDailyGoal,
+                                onCheckedChange = { countsTowardDailyGoal = it },
+                                enabled = goalEnabled)
+                        }
+                    } else {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.52f),
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Timer, null, tint = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "Start and stop whenever you like. Daymark saves the elapsed minutes and dated sessions without judging them against a goal.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                    if (kind != HabitKind.CHECK && !freestyleSession) {
                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
                                 value = targetText,
