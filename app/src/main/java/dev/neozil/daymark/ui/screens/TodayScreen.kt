@@ -17,6 +17,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -88,6 +90,7 @@ fun TodayScreen(
         else -> "Wind down"
     }
     val reached = dailyStatus.allReached
+    val widgetPagerState = rememberPagerState(pageCount = { habits.size })
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -218,29 +221,67 @@ fun TodayScreen(
         }
         Spacer(Modifier.height(12.dp))
         if (habits.isEmpty()) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(Modifier.padding(20.dp)) {
                     Text("Start with one small habit", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
-                    Text("Add Steps, Water or Workout as a daily widget. Sleep & rest has its own timer and saved history.",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Add Steps, Water or Workout as a daily widget. Sleep & rest has its own timer and saved history.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
-        } else habits.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                pair.forEach { habit ->
-                    val total = todayTotals[habit.id] ?: 0
-                    HabitProgressCard(habit, total, activeSessions[habit.id],
-                        { onAddProgress(habit.id, it) }, { onUndoProgress(habit.id) },
-                        { onCustomProgress(habit) }, { onOpenHabit(habit) }, { onEditHabit(habit) },
-                        { onStartActivitySession(habit.id, habit.title) },
-                        { onStopActivitySession(habit.id) },
-                        modifier = Modifier.weight(1f))
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+        } else {
+            HorizontalPager(
+                state = widgetPagerState,
+                modifier = Modifier.fillMaxWidth().height(190.dp),
+                key = { page -> habits[page].id }
+            ) { page ->
+                val habit = habits[page]
+                val total = todayTotals[habit.id] ?: 0
+                HabitProgressCard(
+                    habit, total, activeSessions[habit.id],
+                    { onAddProgress(habit.id, it) },
+                    { onUndoProgress(habit.id) },
+                    { onCustomProgress(habit) },
+                    { onOpenHabit(habit) },
+                    { onEditHabit(habit) },
+                    { onStartActivitySession(habit.id, habit.title) },
+                    { onStopActivitySession(habit.id) },
+                    modifier = Modifier.fillMaxSize()
+                )
             }
-            Spacer(Modifier.height(10.dp))
+            if (habits.size > 1) {
+                Spacer(Modifier.height(11.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(habits.size) { page ->
+                        Surface(
+                            color = if (page == widgetPagerState.currentPage) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant,
+                            shape = CircleShape,
+                            modifier = Modifier.padding(horizontal = 3.dp).size(
+                                width = if (page == widgetPagerState.currentPage) 18.dp else 6.dp,
+                                height = 6.dp
+                            )
+                        ) {}
+                    }
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        "${widgetPagerState.currentPage + 1} / ${habits.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(20.dp))
     }
@@ -295,7 +336,6 @@ private fun HabitProgressCard(
     onStopSession: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedQuickAdd by remember(habit.id) { mutableIntStateOf(0) }
     val complete = habit.goalEnabled && HabitProgress.isComplete(total, habit.target)
     val ratio = if (habit.goalEnabled) HabitProgress.progressRatio(total, habit.target) else 0f
     val shape = when (habit.widgetLayout) {
@@ -363,35 +403,19 @@ private fun HabitProgressCard(
                     }
                 }
                 else -> {
+                    val quickAdd = habit.quickAdds.firstOrNull()?.coerceAtLeast(1) ?: 1
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            val quickAdds = habit.quickAdds.ifEmpty { listOf(1) }
-                            val selected = selectedQuickAdd.coerceIn(0, quickAdds.lastIndex)
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                quickAdds.forEachIndexed { index, amount ->
-                                    FilterChip(
-                                        selected = selected == index,
-                                        onClick = { selectedQuickAdd = index },
-                                        label = { Text(formatIncrement(amount, habit), maxLines = 1) }
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            FilledTonalButton(
-                                onClick = { onAdd(quickAdds[selected]) },
-                                modifier = Modifier.fillMaxWidth().height(42.dp),
-                                contentPadding = PaddingValues(horizontal = 6.dp)
-                            ) {
-                                Icon(Icons.Outlined.Add, null, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Add " + formatIncrement(quickAdds[selected], habit), maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis)
-                            }
+                        FilledTonalButton(
+                            onClick = { onAdd(quickAdd) },
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp)
+                        ) {
+                            Icon(Icons.Outlined.Add, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Add " + formatIncrement(quickAdd, habit), maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
                         }
-                        IconButton(onClick = onCustom, modifier = Modifier.size(38.dp)) {
+                        IconButton(onClick = onCustom, modifier = Modifier.size(40.dp)) {
                             Icon(Icons.Outlined.Tune, "Custom amount")
                         }
                     }

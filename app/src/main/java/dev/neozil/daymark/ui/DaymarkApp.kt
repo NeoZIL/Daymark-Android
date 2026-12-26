@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -41,7 +45,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -289,16 +293,22 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.End
             ) {
                 if (current == Destination.TODAY || current == Destination.HABITS) {
-                    ExtendedFloatingActionButton(
+                    FilledTonalButton(
                         onClick = { showCreateDialog = true },
-                        icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                        text = { Text("New habit") },
-                        modifier = Modifier.padding(bottom = 9.dp)
-                    )
+                        modifier = Modifier.padding(bottom = 8.dp).height(44.dp),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("New habit", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -307,8 +317,9 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                     tonalElevation = 3.dp
                 ) {
                     NavigationBar(
-                        modifier = Modifier.animateContentSize(),
-                        containerColor = Color.Transparent
+                        modifier = Modifier.height(64.dp).animateContentSize(),
+                        containerColor = Color.Transparent,
+                        windowInsets = WindowInsets(0, 0, 0, 0)
                     ) {
                         Destination.entries.filter { it.visible }.forEach { item ->
                             NavigationBarItem(
@@ -586,7 +597,7 @@ private fun HabitEditorDialog(
         mutableStateOf(initialHabit?.unit ?: if (kind == HabitKind.AMOUNT) "ml" else "times")
     }
     var quickAddsText by rememberSaveable(initialHabit?.id) {
-        mutableStateOf(initialHabit?.quickAdds?.joinToString(",") ?: "1,2,3")
+        mutableStateOf(initialHabit?.quickAdds?.firstOrNull()?.toString() ?: "1")
     }
     var iconKey by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.iconKey ?: "check") }
     var colorIndex by rememberSaveable(initialHabit?.id) {
@@ -621,22 +632,22 @@ private fun HabitEditorDialog(
                         FilterChip(selected = false, onClick = {
                             title = "Water"; category = "Health"; kind = HabitKind.AMOUNT
                             trackingMode = TrackingMode.AMOUNT; targetText = "2000"; unitChoice = "ml"
-                            quickAddsText = "100,250,300"; iconKey = "water"
+                            quickAddsText = "250"; iconKey = "water"
                         }, label = { Text("Water") })
                         FilterChip(selected = false, onClick = {
                             title = "Steps"; category = "Fitness"; kind = HabitKind.COUNT
                             trackingMode = TrackingMode.COUNTER; targetText = "8000"; unitChoice = "steps"
-                            quickAddsText = "500,1000,2000"; iconKey = "footprints"
+                            quickAddsText = "500"; iconKey = "footprints"
                         }, label = { Text("Steps") })
                         FilterChip(selected = false, onClick = {
                             title = "Workout"; category = "Fitness"; kind = HabitKind.COUNT
                             trackingMode = TrackingMode.SESSION; targetText = "30"; unitChoice = "min"
-                            quickAddsText = "15,30,45"; iconKey = "dumbbell"
+                            quickAddsText = "15"; iconKey = "dumbbell"
                         }, label = { Text("Workout") })
                         FilterChip(selected = false, onClick = {
                             title = "Reading"; category = "Learning"; kind = HabitKind.COUNT
                             trackingMode = TrackingMode.SESSION; targetText = "30"; unitChoice = "min"
-                            quickAddsText = "15,30,45"; iconKey = "book"
+                            quickAddsText = "15"; iconKey = "book"
                         }, label = { Text("Reading") })
                     }
                 }
@@ -650,19 +661,19 @@ private fun HabitEditorDialog(
                         }, label = { Text("Check-in") })
                         FilterChip(selected = trackingMode == TrackingMode.COUNTER, onClick = {
                             kind = HabitKind.COUNT; trackingMode = TrackingMode.COUNTER
-                            targetText = "8"; unitChoice = "times"; quickAddsText = "1,2,3"
+                            targetText = "8"; unitChoice = "times"; quickAddsText = "1"
                         }, label = { Text("Count") })
                         FilterChip(selected = trackingMode == TrackingMode.AMOUNT, onClick = {
                             kind = HabitKind.AMOUNT; trackingMode = TrackingMode.AMOUNT
-                            targetText = "2000"; unitChoice = "ml"; quickAddsText = "100,250,300"
+                            targetText = "2000"; unitChoice = "ml"; quickAddsText = "250"
                         }, label = { Text("Amount") })
                         FilterChip(selected = trackingMode == TrackingMode.SESSION, onClick = {
                             kind = HabitKind.COUNT; trackingMode = TrackingMode.SESSION
-                            targetText = "30"; unitChoice = "min"; quickAddsText = "15,30,45"
+                            targetText = "30"; unitChoice = "min"; quickAddsText = "15"
                         }, label = { Text("Session") })
                         FilterChip(selected = trackingMode == TrackingMode.MEASUREMENT, onClick = {
                             kind = HabitKind.AMOUNT; trackingMode = TrackingMode.MEASUREMENT
-                            targetText = "0"; unitChoice = "kg"; quickAddsText = "0.1,0.2"
+                            targetText = "0"; unitChoice = "kg"; quickAddsText = "1"
                             goalEnabled = false
                         }, label = { Text("Measurement") })
                     }
@@ -728,11 +739,17 @@ private fun HabitEditorDialog(
                     } else {
                         OutlinedTextField(
                             value = quickAddsText,
-                            onValueChange = { quickAddsText = it.filter { ch -> ch.isDigit() || ch == ',' || ch == '.' }.take(120) },
+                            onValueChange = {
+                                quickAddsText = if (kind == HabitKind.AMOUNT)
+                                    it.filter { ch -> ch.isDigit() || ch == '.' }.take(12)
+                                else it.filter(Char::isDigit).take(12)
+                            },
                             modifier = Modifier.fillMaxWidth(), singleLine = true,
-                            label = { Text("Quick-add values") },
-                            supportingText = { Text("Comma-separated values in the goal's unit, e.g. 100,250,300") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                            label = { Text("Quick-add amount") },
+                            supportingText = { Text("One configurable amount for the Today card's single Add action.") },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = if (kind == HabitKind.AMOUNT) KeyboardType.Decimal else KeyboardType.Number
+                            )
                         )
                     }
                 }
@@ -820,17 +837,18 @@ private fun HabitEditorDialog(
                     }
                     val baseTarget = if (canonicalVolume) AmountUnits.toMillilitres(entered, unitChoice)
                         else entered.roundToInt()
-                    val increments = quickAddsText.split(",").mapNotNull { token ->
-                        val value = token.trim().toDoubleOrNull()?.takeIf { it > 0.0 } ?: return@mapNotNull null
+                    val enteredQuickAdd = quickAddsText.toDoubleOrNull()?.takeIf { it > 0.0 }
+                    val quickAdd = enteredQuickAdd?.let { value ->
                         if (unitChoice == "L" && kind == HabitKind.AMOUNT) AmountUnits.toMillilitres(value, "L")
                         else value.roundToInt()
-                    }.filter { it > 0 }.distinct().take(8)
+                    }?.takeIf { it > 0 }
                     val palette = colors[colorIndex]
                     val defaults = when (kind) {
                         HabitKind.CHECK -> listOf(1)
-                        HabitKind.COUNT -> listOf(1, 2, 3)
-                        HabitKind.AMOUNT -> listOf(100, 150, 200)
+                        HabitKind.COUNT -> listOf(1)
+                        HabitKind.AMOUNT -> listOf(250)
                     }
+                    val increments = listOf(quickAdd ?: defaults.first())
                     val saved = initialHabit?.copy(
                         title = title.trim(),
                         category = category.trim().ifBlank { "Personal" },

@@ -23,7 +23,7 @@ Daymark is an original Android habit and personal-progress product. No single re
 - Date header and a day/week/grid view selector.
 - Large, animated dotted daily-completion indicator with a distinct 100% “Daily goal reached” state.
 - A “Today’s Progress” section with completed-goal count and a compact progress bar.
-- Modular, responsive habit tiles arranged in a two-column dashboard grid; tiles support different visual treatments and controls by tracking type.
+- A horizontally swipeable habit deck with one full-width habit card per page, like home-screen pages; each swipe reveals the next saved habit. Cards retain type-specific controls and stable per-habit styling. Each card has one configured quick-add action rather than a row of arbitrary example amounts.
 - A prominent Sleep & Rest module near daily progress, showing wake-up time today, evening bedtime target, active session state, nap totals and recent dated history.
 - Core reference modules: Steps (count/progress graph), Water (amount/quick-adds), Workout (check-in), and Sleep (timestamped sleep/rest sessions).
 - Optional Today's Tasks section, independent of recurring habits.
