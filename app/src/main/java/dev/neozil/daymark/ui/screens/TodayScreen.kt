@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.*
@@ -134,7 +135,7 @@ fun TodayScreen(
                 Text(today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
-            IconButton(onClick = { showSleepSettings = true }) { Icon(Icons.Outlined.Settings, "Settings") }
+            IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "Settings") }
         }
         AnimatedVisibility(
             visible = appreciation != null,
@@ -710,7 +711,7 @@ private fun SleepTrackerCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f))
                 }
-                IconButton(onClick = onOpenSettings) {
+                IconButton(onClick = { showSleepSettings = true }) {
                     Icon(Icons.Outlined.Settings, contentDescription = "Sleep and rest settings",
                         tint = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
