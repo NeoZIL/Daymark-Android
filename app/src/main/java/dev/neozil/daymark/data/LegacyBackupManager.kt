@@ -362,7 +362,7 @@ object LegacyBackupManager {
 
             val tables = mutableListOf<String>()
             db.rawQuery(
-                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'android_metadata' ORDER BY name",
                 null
             ).use { cursor ->
                 while (cursor.moveToNext()) tables += cursor.getString(0)
