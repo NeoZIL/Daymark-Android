@@ -208,7 +208,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
     var calorieGoalKcal by rememberSaveable { mutableStateOf(0) }
     var showCaloriesInInsights by rememberSaveable { mutableStateOf(true) }
     var showWeightInInsights by rememberSaveable { mutableStateOf(true) }
-    var weightRangeDays by rememberSaveable { mutableIntStateOf(30) }
+    var weightRangeDays by rememberSaveable { mutableStateOf(30) }
     val preferences = remember(context) { context.getSharedPreferences("daymark_preferences", 0) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var editingHabit by remember { mutableStateOf<HabitRecord?>(null) }
