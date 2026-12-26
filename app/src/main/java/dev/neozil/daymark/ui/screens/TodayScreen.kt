@@ -742,7 +742,6 @@ private fun SleepTrackerCard(
     var showAllHistory by rememberSaveable { mutableStateOf(false) }
     val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
     val today = now.toLocalDate()
-    val yesterday = today.minusDays(1)
     val active = sessions.firstOrNull { it.endAt == null }
     val nightSessions = SleepTracking.latestNightSessions(sessions, nowMillis, zone)
     val summaryWakeDate = nightSessions.lastOrNull()?.let { session ->
@@ -752,18 +751,12 @@ private fun SleepTrackerCard(
     val futureNightSession = sessions.filter {
         it.kind == SleepKind.NIGHT_SLEEP && it.endAt != null && it.endAt > nowMillis
     }.maxByOrNull { it.endAt ?: 0L }
-    val yesterdaySessions = sessions.filter { session ->
-        session.endAt != null && (
-            Instant.ofEpochMilli(session.startAt).atZone(zone).toLocalDate() == yesterday ||
-                SleepTracking.sessionDate(session, zone) == yesterday
-            )
-    }
-    val yesterdaySleepMinutes = yesterdaySessions.sumOf { SleepTracking.durationMinutes(it, nowMillis) }
-    val yesterdayStartSession = yesterdaySessions.minByOrNull { it.startAt }
-    val yesterdayEndSession = yesterdaySessions.maxByOrNull { it.endAt ?: 0L }
     val firstNightSession = nightSessions.minByOrNull { it.startAt }
     val lastNightMinutes = if (summaryWakeDate == null) 0L else nightSessions.sumOf {
         SleepTracking.nightMinutesForWakeDate(it, summaryWakeDate, zone, nowMillis)
+    }
+    val lastNightRecordedMinutes = nightSessions.sumOf {
+        SleepTracking.durationMinutes(it, nowMillis)
     }
     val todayNaps = sessions.filter { it.kind == SleepKind.NAP }
         .filter { SleepTracking.sessionDate(it, zone) == today }
@@ -805,7 +798,7 @@ private fun SleepTrackerCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SleepTimeTile(
                     "Last night",
-                    durationLabel(lastNightMinutes),
+                    durationLabel(lastNightRecordedMinutes),
                     nightRange,
                     Modifier.weight(1f)
                 )
@@ -817,7 +810,7 @@ private fun SleepTrackerCard(
                         Instant.ofEpochMilli(it).atZone(zone).toLocalDate()
                             .format(DateTimeFormatter.ofPattern("d MMM"))
                     } ?: "No wake time saved",
-                    sleptYesterday = if (lastNightMinutes > 0L) durationLabel(lastNightMinutes) else "—",
+                    sleptYesterday = if (lastNightRecordedMinutes > 0L) durationLabel(lastNightRecordedMinutes) else "—",
                     modifier = Modifier.weight(1f)
                 )
             }
