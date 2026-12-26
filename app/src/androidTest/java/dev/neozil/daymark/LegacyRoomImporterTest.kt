@@ -81,6 +81,8 @@ class LegacyRoomImporterTest {
                 assertEquals(1, first.activitySessions)
                 assertEquals(1, first.wellnessEntries)
                 assertEquals(1, first.savedPalettes)
+                assertEquals(2, first.preferences)
+                assertEquals(2L, target.appPreferences().count())
                 assertEquals("fixture-habit", target.habits().getAll().single().id)
                 assertEquals(42L, target.habitLogs().getAll().single().id)
                 assertEquals(73L, target.sleepSessions().getAll().single().id)
