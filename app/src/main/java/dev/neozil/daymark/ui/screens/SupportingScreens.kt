@@ -1578,9 +1578,15 @@ fun SettingsScreen(
                 "secondary" -> customSecondary
                 else -> customAccent
             }
+            val resetColor = when (target) {
+                "primary" -> "#5055C8"
+                "secondary" -> "#B94F83"
+                else -> "#B66C20"
+            }
             DaymarkColorPicker(
                 title = "Choose ${target.replaceFirstChar { it.uppercase() }} colour",
                 initialHex = initialColor,
+                resetHex = resetColor,
                 onDismiss = { colorPickerTarget = null },
                 onApply = { selectedHex ->
                     when (target) {
