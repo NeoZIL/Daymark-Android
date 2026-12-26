@@ -1227,12 +1227,13 @@ fun SettingsScreen(
     var customSecondary by rememberSaveable { mutableStateOf(appearance.customSecondary) }
     var customAccent by rememberSaveable { mutableStateOf(appearance.customAccent) }
     var paletteError by rememberSaveable { mutableStateOf<String?>(null) }
+    var colorPickerTarget by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val themePreferences = remember(context) { context.getSharedPreferences("daymark_preferences", 0) }
     var savedPalettes by remember {
         mutableStateOf(themePreferences.getStringSet("theme_saved_palettes", emptySet()).orEmpty().toList().sorted())
     }
-    val validHex = Regex("^#?[0-9a-fA-F]{6}$")
+    val validHex = Regex("^#?(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
     Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = DaymarkSpacing.pageHorizontal)) {
         Spacer(Modifier.height(DaymarkSpacing.pageTop))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1383,18 +1384,81 @@ fun SettingsScreen(
                         value = customName, onValueChange = { customName = it.take(32) },
                         modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Palette name") }
                     )
-                    OutlinedTextField(
-                        value = customPrimary, onValueChange = { customPrimary = it.take(7); paletteError = null },
-                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Primary · HEX") }
-                    )
-                    OutlinedTextField(
-                        value = customSecondary, onValueChange = { customSecondary = it.take(7); paletteError = null },
-                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Secondary · HEX") }
-                    )
-                    OutlinedTextField(
-                        value = customAccent, onValueChange = { customAccent = it.take(7); paletteError = null },
-                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Accent · HEX") }
-                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = customPrimary,
+                            onValueChange = { customPrimary = it.take(9); paletteError = null },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text("Primary · HEX") }
+                        )
+                        Surface(
+                            onClick = { colorPickerTarget = "primary" },
+                            modifier = Modifier.size(48.dp),
+                            shape = CircleShape,
+                            color = runCatching {
+                                Color(android.graphics.Color.parseColor(
+                                    if (customPrimary.startsWith("#")) customPrimary else "#${customPrimary}"
+                                ))
+                            }.getOrDefault(MaterialTheme.colorScheme.primary),
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            tonalElevation = 2.dp
+                        ) {}
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = customSecondary,
+                            onValueChange = { customSecondary = it.take(9); paletteError = null },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text("Secondary · HEX") }
+                        )
+                        Surface(
+                            onClick = { colorPickerTarget = "secondary" },
+                            modifier = Modifier.size(48.dp),
+                            shape = CircleShape,
+                            color = runCatching {
+                                Color(android.graphics.Color.parseColor(
+                                    if (customSecondary.startsWith("#")) customSecondary else "#${customSecondary}"
+                                ))
+                            }.getOrDefault(MaterialTheme.colorScheme.primary),
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            tonalElevation = 2.dp
+                        ) {}
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = customAccent,
+                            onValueChange = { customAccent = it.take(9); paletteError = null },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text("Accent · HEX") }
+                        )
+                        Surface(
+                            onClick = { colorPickerTarget = "accent" },
+                            modifier = Modifier.size(48.dp),
+                            shape = CircleShape,
+                            color = runCatching {
+                                Color(android.graphics.Color.parseColor(
+                                    if (customAccent.startsWith("#")) customAccent else "#${customAccent}"
+                                ))
+                            }.getOrDefault(MaterialTheme.colorScheme.primary),
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            tonalElevation = 2.dp
+                        ) {}
+                    }
                     if (listOf(customPrimary, customSecondary, customAccent).all(validHex::matches)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(customPrimary, customSecondary, customAccent).forEach { hex ->
@@ -1438,7 +1502,7 @@ fun SettingsScreen(
                                 onAppearanceChange(updated)
                                 paletteError = null
                             } else {
-                                paletteError = "Enter a name and three six-digit HEX colours."
+                                paletteError = "Enter a name and three six- or eight-digit HEX colours."
                             }
                         }
                     ) { Text("Apply custom palette") }
@@ -1507,6 +1571,27 @@ fun SettingsScreen(
                     }) { Text("Restore Daymark default") }
                 }
             }
+        }
+        colorPickerTarget?.let { target ->
+            val initialColor = when (target) {
+                "primary" -> customPrimary
+                "secondary" -> customSecondary
+                else -> customAccent
+            }
+            DaymarkColorPicker(
+                title = "Choose ${target.replaceFirstChar { it.uppercase() }} colour",
+                initialHex = initialColor,
+                onDismiss = { colorPickerTarget = null },
+                onApply = { selectedHex ->
+                    when (target) {
+                        "primary" -> customPrimary = selectedHex
+                        "secondary" -> customSecondary = selectedHex
+                        else -> customAccent = selectedHex
+                    }
+                    paletteError = null
+                    colorPickerTarget = null
+                }
+            )
         }
         Spacer(Modifier.height(DaymarkSpacing.grid))
         Text("Daymark · 0.4.0", style = MaterialTheme.typography.labelMedium,
