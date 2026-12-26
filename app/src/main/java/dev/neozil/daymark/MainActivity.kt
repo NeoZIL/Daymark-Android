@@ -18,6 +18,11 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // No system divider/scrim should form a rectangular panel around the
+            // Compose capsule, in either gesture or three-button navigation mode.
+            window.navigationBarDividerColor = android.graphics.Color.TRANSPARENT
+        }
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
         setContent {
