@@ -522,6 +522,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                         habit = selectedHabit,
                         history = history,
                         todayTotals = todayTotals,
+                        activitySessions = activitySessions,
+                        currentTimeMillis = currentTimeMillis,
                         onBack = { destinationName = previousDestinationName },
                         onEdit = { editingHabit = it },
                         onArchive = { habit ->
