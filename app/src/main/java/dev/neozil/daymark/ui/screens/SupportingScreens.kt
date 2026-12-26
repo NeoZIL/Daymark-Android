@@ -153,6 +153,7 @@ import dev.neozil.daymark.ui.theme.DaymarkSpacing
 import dev.neozil.daymark.ui.theme.DaymarkPalettes
 import dev.neozil.daymark.ui.theme.ThemeAppearance
 import dev.neozil.daymark.ui.theme.ThemeMode
+import dev.neozil.daymark.ui.theme.ThemeGradientDirection
 import dev.neozil.daymark.data.WellnessEntry
 import java.time.LocalDate
 import java.time.YearMonth
@@ -1011,6 +1012,19 @@ fun SettingsScreen(
                         onValueChange = { onAppearanceChange(appearance.copy(intensity = it)) },
                         valueRange = 0f..1f
                     )
+                    Text("Gradient direction", style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ThemeGradientDirection.entries.forEach { direction ->
+                            FilterChip(
+                                selected = appearance.gradientDirection == direction,
+                                onClick = { onAppearanceChange(appearance.copy(gradientDirection = direction)) },
+                                label = { Text(direction.title) }
+                            )
+                        }
+                    }
                 }
                 ThemeStudioSection(
                     title = "Dual-tone palettes",
