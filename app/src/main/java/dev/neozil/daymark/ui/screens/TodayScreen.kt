@@ -1039,7 +1039,7 @@ private fun SleepSettingsDialog(
                 }
             }) { Text("Save settings") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
 
