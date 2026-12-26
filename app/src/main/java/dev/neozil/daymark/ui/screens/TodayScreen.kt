@@ -37,12 +37,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.neozil.daymark.ui.theme.DaymarkSpacing
+import dev.neozil.daymark.ui.theme.LocalDaymarkGradients
 import dev.neozil.daymark.core.*
 import dev.neozil.daymark.data.ActivitySession
 import java.time.Instant
@@ -179,9 +181,11 @@ fun TodayScreen(
         Spacer(Modifier.height(17.dp))
         Card(
             shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = if (reached)
-                MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer),
-            modifier = Modifier.fillMaxWidth().animateContentSize()
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            modifier = Modifier.fillMaxWidth()
+                .clip(MaterialTheme.shapes.extraLarge)
+                .background(LocalDaymarkGradients.current.hero)
+                .animateContentSize()
         ) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
