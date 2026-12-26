@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 enum class ThemeMode(val key: String, val title: String) {
@@ -174,12 +175,20 @@ fun DaymarkTheme(
     } else {
         mix(base.secondaryContainer, effectiveSecondary, 0.07f + intensity * 0.10f)
     }
+    fun readableForeground(background: Color): Color =
+        if (background.luminance() > 0.42f) Color(0xFF171629) else Color.White
     val colors = base.copy(
         primary = effectivePrimary,
+        onPrimary = readableForeground(effectivePrimary),
         primaryContainer = primaryContainer,
+        onPrimaryContainer = readableForeground(primaryContainer),
         secondary = effectiveSecondary,
+        onSecondary = readableForeground(effectiveSecondary),
         secondaryContainer = secondaryContainer,
-        tertiary = accent
+        onSecondaryContainer = readableForeground(secondaryContainer),
+        tertiary = accent,
+        onTertiary = readableForeground(accent),
+        onTertiaryContainer = readableForeground(mix(base.tertiaryContainer, accent, 0.25f))
     )
     val backgroundEnd = when (appearance.mode) {
         ThemeMode.GRADIENT -> mix(base.background, effectivePrimary, intensity * 0.12f)
