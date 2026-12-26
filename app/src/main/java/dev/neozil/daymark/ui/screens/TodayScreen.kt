@@ -756,7 +756,8 @@ private fun SleepTrackerCard(
     }
     val wakeSession = nightSessions.maxByOrNull { it.endAt ?: 0L }
     val yesterdaySessions = sessions.filter {
-        it.endAt != null && SleepTracking.sessionDate(it, zone) == yesterday
+        it.endAt != null &&
+            Instant.ofEpochMilli(it.startAt).atZone(zone).toLocalDate() == yesterday
     }
     val yesterdaySleepMinutes = yesterdaySessions.sumOf { SleepTracking.durationMinutes(it, nowMillis) }
     val yesterdayStartSession = yesterdaySessions.minByOrNull { it.startAt }
