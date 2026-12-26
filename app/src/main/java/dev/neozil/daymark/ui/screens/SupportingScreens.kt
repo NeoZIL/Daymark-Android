@@ -1333,7 +1333,7 @@ fun SettingsScreen(
                                 migrationStatus =
                                     "Passed · ${result.habits} habits · ${result.habitLogs} logs · " +
                                     "${result.sleepSessions} sleep sessions · ${result.activitySessions} activity sessions · " +
-                                    "${result.wellnessEntries} wellness entries · ${result.savedPalettes} palettes" +
+                                    "${result.wellnessEntries} wellness entries · ${result.savedPalettes} palettes · ${result.preferences} preferences" +
                                     if (result.quarantinedPaletteRecords > 0) {
                                         " · ${result.quarantinedPaletteRecords} palette records need review"
                                     } else {
