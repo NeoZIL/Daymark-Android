@@ -130,10 +130,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import dev.neozil.daymark.core.HabitDaySummary
 import dev.neozil.daymark.core.DailyGoalProgress
 import dev.neozil.daymark.core.HabitKind
@@ -922,6 +924,11 @@ fun SettingsScreen(
     var customSecondary by rememberSaveable { mutableStateOf(appearance.customSecondary) }
     var customAccent by rememberSaveable { mutableStateOf(appearance.customAccent) }
     var paletteError by rememberSaveable { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val themePreferences = remember(context) { context.getSharedPreferences("daymark_preferences", 0) }
+    var savedPalettes by remember {
+        mutableStateOf(themePreferences.getStringSet("theme_saved_palettes", emptySet()).orEmpty().toList().sorted())
+    }
     val validHex = Regex("^#?[0-9a-fA-F]{6}$")
     Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = DaymarkSpacing.pageHorizontal)) {
         Spacer(Modifier.height(DaymarkSpacing.pageTop))
@@ -1043,25 +1050,101 @@ fun SettingsScreen(
                         value = customAccent, onValueChange = { customAccent = it.take(7); paletteError = null },
                         modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Accent · HEX") }
                     )
+                    if (listOf(customPrimary, customSecondary, customAccent).all(validHex::matches)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(customPrimary, customSecondary, customAccent).forEach { hex ->
+                                val normalized = if (hex.startsWith("#")) hex else "#$hex"
+                                Surface(
+                                    color = Color(android.graphics.Color.parseColor(normalized)),
+                                    shape = MaterialTheme.shapes.large,
+                                    modifier = Modifier.weight(1f).height(34.dp)
+                                ) {}
+                            }
+                        }
+                        val primaryColor = Color(android.graphics.Color.parseColor(if (customPrimary.startsWith("#")) customPrimary else "#$customPrimary"))
+                        val lighter = Color.White
+                        val darker = Color(0xFF171629)
+                        val lightContrast = (maxOf(lighter.luminance(), primaryColor.luminance()) + 0.05f) /
+                            (minOf(lighter.luminance(), primaryColor.luminance()) + 0.05f)
+                        val darkContrast = (maxOf(darker.luminance(), primaryColor.luminance()) + 0.05f) /
+                            (minOf(darker.luminance(), primaryColor.luminance()) + 0.05f)
+                        Text(
+                            if (maxOf(lightContrast, darkContrast) >= 4.5f) "Primary colour has readable text contrast."
+                            else "Low text contrast. Choose a lighter or darker primary colour.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (maxOf(lightContrast, darkContrast) >= 4.5f)
+                                MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                        )
+                    }
                     paletteError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     TextButton(
                         onClick = {
                             if (listOf(customPrimary, customSecondary, customAccent).all(validHex::matches) && customName.isNotBlank()) {
-                                onAppearanceChange(
-                                    appearance.copy(
-                                        presetId = "custom",
-                                        customName = customName.trim(),
-                                        customPrimary = if (customPrimary.startsWith("#")) customPrimary else "#$customPrimary",
-                                        customSecondary = if (customSecondary.startsWith("#")) customSecondary else "#$customSecondary",
-                                        customAccent = if (customAccent.startsWith("#")) customAccent else "#$customAccent"
-                                    )
+                                val primary = if (customPrimary.startsWith("#")) customPrimary else "#$customPrimary"
+                                val secondary = if (customSecondary.startsWith("#")) customSecondary else "#$customSecondary"
+                                val accent = if (customAccent.startsWith("#")) customAccent else "#$customAccent"
+                                val updated = appearance.copy(
+                                    presetId = "custom",
+                                    customName = customName.trim(),
+                                    customPrimary = primary,
+                                    customSecondary = secondary,
+                                    customAccent = accent
                                 )
+                                onAppearanceChange(updated)
                                 paletteError = null
                             } else {
                                 paletteError = "Enter a name and three six-digit HEX colours."
                             }
                         }
                     ) { Text("Apply custom palette") }
+                    TextButton(
+                        onClick = {
+                            if (listOf(customPrimary, customSecondary, customAccent).all(validHex::matches) && customName.isNotBlank()) {
+                                val primary = if (customPrimary.startsWith("#")) customPrimary else "#$customPrimary"
+                                val secondary = if (customSecondary.startsWith("#")) customSecondary else "#$customSecondary"
+                                val accent = if (customAccent.startsWith("#")) customAccent else "#$customAccent"
+                                val entry = listOf(customName.trim(), primary, secondary, accent).joinToString("|")
+                                savedPalettes = (savedPalettes.filterNot { it.substringBefore("|") == customName.trim() } + entry).sorted()
+                                themePreferences.edit().putStringSet("theme_saved_palettes", savedPalettes.toSet()).apply()
+                                onAppearanceChange(appearance.copy(
+                                    presetId = "custom", customName = customName.trim(),
+                                    customPrimary = primary, customSecondary = secondary, customAccent = accent
+                                ))
+                                paletteError = null
+                            } else {
+                                paletteError = "Enter a name and three six-digit HEX colours."
+                            }
+                        }
+                    ) { Text("Save palette") }
+                    if (savedPalettes.isEmpty()) {
+                        Text("No saved custom palettes yet.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text("Saved palettes", style = MaterialTheme.typography.labelLarge)
+                        savedPalettes.forEach { entry ->
+                            val parts = entry.split("|")
+                            if (parts.size == 4) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(parts[0], Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1)
+                                    TextButton(onClick = {
+                                        customName = parts[0]
+                                        customPrimary = parts[1]
+                                        customSecondary = parts[2]
+                                        customAccent = parts[3]
+                                        onAppearanceChange(appearance.copy(
+                                            presetId = "custom", customName = parts[0],
+                                            customPrimary = parts[1], customSecondary = parts[2], customAccent = parts[3]
+                                        ))
+                                    }) { Text("Use") }
+                                    TextButton(onClick = {
+                                        savedPalettes = savedPalettes.filterNot { it == entry }
+                                        themePreferences.edit().putStringSet("theme_saved_palettes", savedPalettes.toSet()).apply()
+                                    }) { Text("Delete") }
+                                }
+                            }
+                        }
+                    }
                 }
                 ThemeStudioSection(
                     title = "Advanced controls",
