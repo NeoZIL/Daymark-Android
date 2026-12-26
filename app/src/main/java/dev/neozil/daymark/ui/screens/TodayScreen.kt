@@ -758,6 +758,9 @@ private fun SleepTrackerCard(
         Instant.ofEpochMilli(session.endAt ?: nowMillis).atZone(zone).toLocalDate()
     }
     val wakeSession = nightSessions.filter { it.endAt != null }.maxByOrNull { it.endAt ?: 0L }
+    val futureNightSession = sessions.filter {
+        it.kind == SleepKind.NIGHT_SLEEP && it.endAt != null && it.endAt > nowMillis
+    }.maxByOrNull { it.endAt ?: 0L }
     val yesterdaySessions = sessions.filter { session ->
         session.endAt != null && (
             Instant.ofEpochMilli(session.startAt).atZone(zone).toLocalDate() == yesterday ||
@@ -836,6 +839,15 @@ private fun SleepTrackerCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            futureNightSession?.let { future ->
+                val futureWake = Instant.ofEpochMilli(future.endAt!!).atZone(zone)
+                Text(
+                    "Future-dated sleep · " + futureWake.format(DateTimeFormatter.ofPattern("d MMM, h:mm a")) +
+                        ". It isn't included in progress yet. Edit the history entry if this date is incorrect.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
             if (goalHours > 0) {
                 Spacer(Modifier.height(13.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1025,8 +1037,11 @@ private fun SleepTrackerCard(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Enter local date and time as YYYY-MM-DD HH:mm. Night sleep is assigned to the wake-up date.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Enter local date and time as YYYY-MM-DD HH:mm. Night sleep is assigned to the wake-up date. Future wake-up times cannot be saved as completed sleep.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     OutlinedTextField(value = editStartText, onValueChange = { editStartText = it.take(16); editError = null },
                         label = { Text("Start") }, singleLine = true, enabled = !savingEdit)
                     OutlinedTextField(value = editEndText, onValueChange = { editEndText = it.take(16); editError = null },
@@ -1054,6 +1069,8 @@ private fun SleepTrackerCard(
                             editError = "Enter valid local dates and times, for example 2026-12-25 23:15."
                         !SleepTracking.validCompletedInterval(start, end) ->
                             editError = "End time must be at least one minute after the start."
+                        end > System.currentTimeMillis() ->
+                            editError = "That wake-up time is in the future. Check the date; completed sleep must end by now."
                         else -> {
                             savingEdit = true
                             val complete: (Boolean) -> Unit = { saved ->
