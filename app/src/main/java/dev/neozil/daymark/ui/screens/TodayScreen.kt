@@ -1200,8 +1200,7 @@ private fun SleepDetailsSheet(
             )
             Spacer(Modifier.height(16.dp))
 
-            @Composable
-            fun settingsSection() {
+            if (showSettingsFirst) {
                 SleepSettingsSection(
                     goalHours = goalHours,
                     napGoalMinutes = napGoalMinutes,
@@ -1212,8 +1211,6 @@ private fun SleepDetailsSheet(
                     onSave = onSaveSettings
                 )
             }
-
-            if (showSettingsFirst) settingsSection()
 
             Text("Last night", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1365,7 +1362,17 @@ private fun SleepDetailsSheet(
                 }
             }
 
-            if (!showSettingsFirst) settingsSection()
+            if (!showSettingsFirst) {
+                SleepSettingsSection(
+                    goalHours = goalHours,
+                    napGoalMinutes = napGoalMinutes,
+                    bedtimeGoal = bedtimeGoal,
+                    wakeTimeGoal = wakeTimeGoal,
+                    includeInDailyGoal = includeInDailyGoal,
+                    compactCard = compactCard,
+                    onSave = onSaveSettings
+                )
+            }
             Spacer(Modifier.height(28.dp))
         }
     }
@@ -1478,23 +1485,33 @@ private fun SleepWakeSummaryTile(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Wake-up", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Spacer(Modifier.height(2.dp))
-                Text(wakeValue, style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(wakeDetail, style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
-            }
-            Column(Modifier.weight(1f)) {
-                Text("Slept yesterday", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
+                Text(
+                    "Slept yesterday",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Clip
+                )
                 Spacer(Modifier.height(2.dp))
                 Text(sleepValue, style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(sleepDetail, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Wake-up",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    minLines = 2,
+                    maxLines = 2
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(wakeValue, style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(wakeDetail, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
             }
