@@ -19,6 +19,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
+object DaymarkSpacing {
+    val pageHorizontal = 18.dp
+    val pageTop = 18.dp
+    val section = 14.dp
+    val sectionLarge = 22.dp
+    val grid = 12.dp
+    val card = 16.dp
+    val control = 8.dp
+}
+
 enum class ThemeMode(val key: String, val title: String) {
     GRADIENT("gradient", "Gradient"),
     DUAL_TONE("dual_tone", "Dual-tone"),
