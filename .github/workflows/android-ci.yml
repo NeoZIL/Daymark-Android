@@ -93,15 +93,15 @@ jobs:
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ vars.RELEASE_KEY_ALTAS }}
+          ANDROID_KEY_ALIAS: ${{ vars.RELEASE_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
 
-          : "${ANDROID_KEYSTORE_BASE64:?Missing GitHub secret ANDROID_KEYSTORE_BASE64}"
-          : "${ANDROID_KEYSTORE_PASSWORD:?Missing GitHub secret ANDROID_KEYSTORE_PASSWORD}"
-          : "${ANDROID_KEY_ALIAS:?Missing GitHub secret ANDROID_KEY_ALIAS}"
-          : "${ANDROID_KEY_PASSWORD:?Missing GitHub secret ANDROID_KEY_PASSWORD}"
+          : "${ANDROID_KEYSTORE_BASE64:?Missing GitHub secret RELEASE_KEYSTORE_BASE64}"
+          : "${ANDROID_KEYSTORE_PASSWORD:?Missing GitHub secret RELEASE_STORE_PASSWORD}"
+          : "${ANDROID_KEY_ALIAS:?Missing GitHub Actions variable RELEASE_KEY_ALIAS}"
+          : "${ANDROID_KEY_PASSWORD:?Missing GitHub secret RELEASE_KEY_PASSWORD}"
 
           KEYSTORE_PATH="${RUNNER_TEMP}/daymark-release.jks"
           ALIGNED_APK="${RUNNER_TEMP}/daymark-release-aligned.apk"
