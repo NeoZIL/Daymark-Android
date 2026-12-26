@@ -46,6 +46,16 @@ data class DailyGoalStatus(
     val allReached: Boolean get() = hasGoals && completedCount == eligibleCount
 }
 
+/** One equally weighted item in the Today daily-goal breakdown. */
+data class DailyGoalContribution(
+    val id: String,
+    val title: String,
+    val progress: Float,
+    val accentColor: Long? = null
+) {
+    val isComplete: Boolean get() = progress >= 0.999f
+}
+
 object DailyGoalProgress {
     fun eligible(habits: List<HabitRecord>, date: LocalDate): List<HabitRecord> =
         habits.filter { habit ->
@@ -68,6 +78,19 @@ object DailyGoalProgress {
             eligibleCount = goals.size,
             completedCount = completed,
             percent = if (goals.isEmpty()) 0 else (completed * 100 / goals.size)
+        )
+    }
+
+    /** Evaluates a composite daily goal using each item's real partial progress. */
+    fun evaluateContributions(items: List<DailyGoalContribution>): DailyGoalStatus {
+        val safeItems = items.map { it.copy(progress = it.progress.coerceIn(0f, 1f)) }
+        if (safeItems.isEmpty()) return DailyGoalStatus(0, 0, 0)
+        val completed = safeItems.count { it.isComplete }
+        val average = safeItems.map { it.progress }.average()
+        return DailyGoalStatus(
+            eligibleCount = safeItems.size,
+            completedCount = completed,
+            percent = (average * 100.0).toInt().coerceIn(0, 100)
         )
     }
 }

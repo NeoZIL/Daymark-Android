@@ -36,6 +36,8 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
                 daily_goal_enabled INTEGER NOT NULL DEFAULT 1,
                 schedule_days TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7',
                 widget_layout TEXT NOT NULL DEFAULT 'expressive',
+                widget_rows INTEGER NOT NULL DEFAULT 1,
+                widget_columns INTEGER NOT NULL DEFAULT 1,
                 progress_style TEXT NOT NULL DEFAULT 'dotted_ring',
                 measurement_frequency TEXT NOT NULL DEFAULT 'daily'
             )""".trimIndent()
@@ -69,6 +71,10 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
             db.execSQL("ALTER TABLE habits ADD COLUMN measurement_frequency TEXT NOT NULL DEFAULT 'daily'")
             db.execSQL("UPDATE habits SET tracking_mode = CASE kind WHEN 'check' THEN 'check_in' WHEN 'count' THEN 'counter' ELSE 'amount' END")
         }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE habits ADD COLUMN widget_rows INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE habits ADD COLUMN widget_columns INTEGER NOT NULL DEFAULT 1")
+        }
     }
 
     fun getHabits(includeArchived: Boolean = false): List<HabitRecord> {
@@ -97,6 +103,8 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
                     scheduleDays = c.getString(c.getColumnIndexOrThrow("schedule_days"))
                         .split(",").mapNotNull { it.toIntOrNull() }.filter { it in 1..7 }.ifEmpty { (1..7).toList() },
                     widgetLayout = dev.neozil.daymark.core.WidgetLayout.fromKey(c.getString(c.getColumnIndexOrThrow("widget_layout"))),
+                    widgetRows = c.getInt(c.getColumnIndexOrThrow("widget_rows")).coerceIn(1, 2),
+                    widgetColumns = c.getInt(c.getColumnIndexOrThrow("widget_columns")).coerceIn(1, 2),
                     progressStyle = dev.neozil.daymark.core.ProgressStyle.fromKey(c.getString(c.getColumnIndexOrThrow("progress_style"))),
                     measurementFrequency = dev.neozil.daymark.core.MeasurementFrequency.fromKey(c.getString(c.getColumnIndexOrThrow("measurement_frequency")))
                 )
@@ -125,6 +133,8 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
             put("daily_goal_enabled", if (habit.countsTowardDailyGoal) 1 else 0)
             put("schedule_days", habit.scheduleDays.filter { it in 1..7 }.distinct().sorted().joinToString(",").ifBlank { "1,2,3,4,5,6,7" })
             put("widget_layout", habit.widgetLayout.key)
+            put("widget_rows", habit.widgetRows.coerceIn(1, 2))
+            put("widget_columns", habit.widgetColumns.coerceIn(1, 2))
             put("progress_style", habit.progressStyle.key)
             put("measurement_frequency", habit.measurementFrequency.key)
         }
@@ -151,6 +161,8 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
             put("daily_goal_enabled", if (habit.countsTowardDailyGoal) 1 else 0)
             put("schedule_days", habit.scheduleDays.filter { it in 1..7 }.distinct().sorted().joinToString(",").ifBlank { "1,2,3,4,5,6,7" })
             put("widget_layout", habit.widgetLayout.key)
+            put("widget_rows", habit.widgetRows.coerceIn(1, 2))
+            put("widget_columns", habit.widgetColumns.coerceIn(1, 2))
             put("progress_style", habit.progressStyle.key)
             put("measurement_frequency", habit.measurementFrequency.key)
         }
@@ -282,6 +294,6 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
 
     companion object {
         private const val DATABASE_NAME = "daymark.db"
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 4
     }
 }
