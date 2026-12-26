@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 
 object DaymarkSpacing {
@@ -258,14 +257,22 @@ fun DaymarkTheme(
     )
 
     fun gradientBrush(colors: List<Color>): Brush {
-        val (start, finish) = when (appearance.gradientDirection) {
-            ThemeGradientDirection.VERTICAL -> Offset(0f, 0f) to Offset(0f, Float.POSITIVE_INFINITY)
-            ThemeGradientDirection.HORIZONTAL -> Offset(0f, 0f) to Offset(Float.POSITIVE_INFINITY, 0f)
-            ThemeGradientDirection.REVERSE_DIAGONAL ->
-                Offset(Float.POSITIVE_INFINITY, 0f) to Offset(0f, Float.POSITIVE_INFINITY)
-            ThemeGradientDirection.DIAGONAL -> Offset.Zero to Offset.Infinite
+        val stops = when (colors.size) {
+            2 -> arrayOf(0f to colors[0], 1f to colors[1])
+            3 -> arrayOf(0f to colors[0], 0.54f to colors[1], 1f to colors[2])
+            else -> arrayOf(
+                0f to colors.first(),
+                0.42f to colors[1],
+                0.78f to colors[2],
+                1f to colors.last()
+            )
         }
-        return Brush.linearGradient(colors = colors, start = start, end = finish)
+        return when (appearance.gradientDirection) {
+            ThemeGradientDirection.VERTICAL -> Brush.verticalGradient(colorStops = stops)
+            ThemeGradientDirection.HORIZONTAL -> Brush.horizontalGradient(colorStops = stops)
+            ThemeGradientDirection.REVERSE_DIAGONAL -> Brush.linearGradient(colorStops = stops.reversedArray())
+            ThemeGradientDirection.DIAGONAL -> Brush.linearGradient(colorStops = stops)
+        }
     }
 
     val canvasBrush = when (appearance.mode) {
