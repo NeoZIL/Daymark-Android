@@ -15,6 +15,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -73,6 +75,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,6 +118,7 @@ import dev.neozil.daymark.ui.theme.ThemeMode
 import dev.neozil.daymark.ui.theme.ThemeGradientDirection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
@@ -459,7 +463,6 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
         }
     ) { innerPadding ->
         val screenModifier = Modifier.fillMaxSize().padding(innerPadding)
-        val screenModifier = Modifier.fillMaxSize().padding(innerPadding)
         if (current.visible) {
             HorizontalPager(
                 state = pagerState,
@@ -588,8 +591,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                     (fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 18 }) togetherWith
                         (fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { -it / 20 })
                 },
-                label = "secondary-route-transition",
-                modifier = screenModifier
+                label = "secondary-route-transition"
             ) { screen ->
                 when (screen) {
             Destination.HABIT_DETAIL -> {
@@ -1015,23 +1017,69 @@ private fun HabitEditorDialog(
                     }
                     Text("Card size", style = MaterialTheme.typography.labelLarge)
                     val sizeOptions = buildList {
-                        add(Triple("1×1", 1f, 1))
-                        add(Triple("1×2", 1f, 2))
-                        add(Triple("2×1", 2f, 1))
-                        add(Triple("2×2", 2f, 2))
-                        if (kind == HabitKind.CHECK) add(Triple("½×2", 0.5f, 2))
+                        add(Triple("Standard", 1f, 1))
+                        add(Triple("Wide", 1f, 2))
+                        add(Triple("Tall", 2f, 1))
+                        add(Triple("Large", 2f, 2))
+                        if (kind == HabitKind.CHECK) add(Triple("Quick check-in", 0.5f, 2))
                     }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         sizeOptions.forEach { (label, heightUnits, widthUnits) ->
-                            FilterChip(
-                                selected = widgetRows == heightUnits && widgetColumns == widthUnits,
+                            val selected = widgetRows == heightUnits && widgetColumns == widthUnits
+                            val previewWidth = if (widthUnits == 2) 78.dp else 36.dp
+                            val previewHeight = when (heightUnits) {
+                                0.5f -> 11.dp
+                                2f -> 36.dp
+                                else -> 22.dp
+                            }
+                            val description = when (label) {
+                                "Standard" -> "Balanced"
+                                "Wide" -> "Full width"
+                                "Tall" -> "Extra height"
+                                "Large" -> "More room"
+                                else -> "Slim strip"
+                            }
+                            Card(
                                 onClick = {
                                     widgetRows = heightUnits
                                     widgetColumns = widthUnits
                                 },
-                                label = { Text(label) }
-                            )
+                                modifier = Modifier.width(110.dp),
+                                shape = MaterialTheme.shapes.large,
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerLow
+                                ),
+                                border = BorderStroke(
+                                    if (selected) 2.dp else 1.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outlineVariant
+                                )
+                            ) {
+                                Column(
+                                    Modifier.padding(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        Modifier.fillMaxWidth().height(42.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Surface(
+                                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            shape = MaterialTheme.shapes.small,
+                                            modifier = Modifier.width(previewWidth).height(previewHeight)
+                                        ) {}
+                                    }
+                                    Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                    Text(description, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                }
+                            }
                         }
                     }
                     Text("Progress display", style = MaterialTheme.typography.labelLarge)
