@@ -15,6 +15,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.pager.HorizontalPager
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -425,10 +427,13 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
         containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
+            // This full-width wrapper is deliberately transparent. It only
+            // positions the floating controls above the gesture-navigation inset.
             Column(
                 modifier = Modifier.fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .testTag("floating-navigation-clear-area"),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (current == Destination.HABITS) {
@@ -445,27 +450,34 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                         }
                     }
                 }
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    tonalElevation = 3.dp,
-                    shadowElevation = 7.dp
+
+                // Only this capsule paints a surface. The elevation shadow follows
+                // CircleShape; no full-width rectangular Surface exists behind it.
+                Box(
+                    modifier = Modifier.fillMaxWidth()
+                        .height(66.dp)
+                        .shadow(elevation = 10.dp, shape = CircleShape, clip = false)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .testTag("floating-navigation-pill")
                 ) {
                     val destinations = primaryDestinations
                     val selectedIndex = pagerState.targetPage.coerceIn(0, destinations.lastIndex)
                     BoxWithConstraints(
-                        Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 5.dp, vertical = 5.dp)
+                        Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 5.dp)
                     ) {
                         val itemWidth = maxWidth / destinations.size
                         val pagerPosition = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
                             .coerceIn(0f, destinations.lastIndex.toFloat())
                         val pillOffset = itemWidth * pagerPosition
-                        Surface(
-                            modifier = Modifier.offset(x = pillOffset).width(itemWidth).fillMaxHeight(),
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = CircleShape
-                        ) {}
+                        Box(
+                            modifier = Modifier.offset(x = pillOffset)
+                                .width(itemWidth)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .testTag("floating-navigation-selection")
+                        )
                         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                             destinations.forEachIndexed { index, item ->
                                 val selected = index == selectedIndex
