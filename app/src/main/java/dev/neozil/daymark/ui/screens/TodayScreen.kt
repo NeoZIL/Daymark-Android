@@ -1527,7 +1527,7 @@ private fun SleepSettingsSection(
     var bedtime by remember(bedtimeGoal) { mutableStateOf(bedtimeGoal) }
     var wakeTime by remember(wakeTimeGoal) { mutableStateOf(wakeTimeGoal) }
     var include by remember(includeInDailyGoal) { mutableStateOf(includeInDailyGoal) }
-    var compact by remember(compactCard) { mutableStateOf(compactCard) }
+    val compact = compactCard
     var validationError by remember { mutableStateOf<String?>(null) }
     val timePattern = Regex("(?:[01]\\d|2[0-3]):[0-5]\\d")
 
@@ -1575,10 +1575,7 @@ private fun SleepSettingsSection(
                 listOf(true, false).forEach { compactOption ->
                     val selected = compact == compactOption
                     Card(
-                        onClick = {
-                            compact = compactOption
-                            onDensityChange(compactOption)
-                        },
+                        onClick = { onDensityChange(compactOption) },
                         modifier = Modifier.weight(1f).testTag(
                             if (compactOption) "sleep-density-compact" else "sleep-density-comfortable"
                         ),
