@@ -72,6 +72,19 @@ class LegacyRoomImporter(
             throw LegacyImportException("A verified backup is required before import.")
         }
 
+        try {
+            val manifest = LegacyBackupManager.verifyLastBackup(app)
+            if (!manifest.optString("sourceFingerprint").equals(expectedFingerprint, ignoreCase = true)) {
+                throw LegacyImportException("The external backup manifest does not match the saved migration fingerprint.")
+            }
+        } catch (error: Exception) {
+            if (error is LegacyImportException) throw error
+            throw LegacyImportException(
+                "The external backup could not be re-opened and checksum-verified. Migration was blocked; create a new backup first.",
+                error
+            )
+        }
+
         val actualFingerprint = try {
             LegacyBackupManager.currentSourceFingerprint(app)
         } catch (error: Exception) {
