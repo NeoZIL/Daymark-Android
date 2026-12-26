@@ -82,6 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -437,7 +438,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                                         .clickable {
                                             previousDestinationName = item.name
                                             destinationName = item.name
-                                        },
+                                        }
+                                        .testTag("destination-${item.label.lowercase()}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
@@ -466,13 +468,14 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
         if (current.visible) {
             HorizontalPager(
                 state = pagerState,
-                modifier = screenModifier,
+                modifier = screenModifier.testTag("primary-destination-pager"),
                 key = { page -> primaryDestinations[page].name },
                 userScrollEnabled = true,
                 beyondViewportPageCount = 1
             ) { page ->
-                val pageModifier = Modifier.fillMaxSize()
-                when (primaryDestinations[page]) {
+                Box(Modifier.fillMaxSize().testTag("page-${primaryDestinations[page].label.lowercase()}")) {
+                    val pageModifier = Modifier.fillMaxSize()
+                    when (primaryDestinations[page]) {
             Destination.TODAY -> TodayScreen(
                 habits = habits,
                 todayTotals = todayTotals,
@@ -582,6 +585,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                 modifier = pageModifier
             )
                     else -> Unit
+                    }
                 }
             }
         } else {
