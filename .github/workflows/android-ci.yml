@@ -50,13 +50,27 @@ jobs:
           gradle --no-daemon :app:testDebugUnitTest
           gradle --no-daemon :app:assembleDebug :app:assembleRelease
 
+      # Emulator boot is noisy and resource-intensive on hosted runners.
+      # Run these device-level tests for PRs and explicit manual verification,
+      # not on every small branch push.
       - name: Run Compose navigation UI tests
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
           target: google_apis
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
+          avd-name: daymark-ci-api35
+          force-avd-creation: true
+          emulator-boot-timeout: 300
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            adb devices
+            gradle --no-daemon :app:connectedDebugAndroidTest
 
       - name: Report APK sizes
         run: |
