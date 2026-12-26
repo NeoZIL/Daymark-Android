@@ -1250,7 +1250,12 @@ fun SettingsScreen(
                 backupStatus = "Creating and verifying backup…"
                 try {
                     val result = onExportBackup(uri)
-                    backupStatus = "Verified · ${result.recordCount} records · ${(result.archiveBytes / 1024.0).let { "%.1f KB".format(it) }}"
+                    val fileSummary = "${result.recordCount} records · ${(result.archiveBytes / 1024.0).let { "%.1f KB".format(it) }}"
+                    backupStatus = if (result.persistentReadPermission) {
+                        "Verified · $fileSummary · can be checked again after restart."
+                    } else {
+                        "File verified · $fileSummary · this provider did not allow persistent read access. Choose a different backup location before migration."
+                    }
                 } catch (error: Exception) {
                     backupStatus = "Backup failed: ${error.message ?: "Unknown error"}"
                 } finally {
