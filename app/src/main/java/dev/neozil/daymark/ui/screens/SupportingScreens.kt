@@ -236,7 +236,9 @@ private fun HabitLibraryRow(
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth()
+                .combinedClickable(onClick = onOpen, onLongClick = if (archived) null else onEdit)
+                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(color = Color(habit.tintColor), shape = MaterialTheme.shapes.medium,
@@ -247,7 +249,7 @@ private fun HabitLibraryRow(
                 }
             }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f).combinedClickable(onClick = onOpen, onLongClick = if (archived) null else onEdit)) {
+            Column(Modifier.weight(1f)) {
                 Text(habit.title, style = MaterialTheme.typography.titleMedium)
                 Text(habit.category + "  ·  " + habitGoal(habit),
                     style = MaterialTheme.typography.bodySmall,
