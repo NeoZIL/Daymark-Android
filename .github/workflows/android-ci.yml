@@ -59,13 +59,18 @@ jobs:
       - name: Run Compose navigation UI tests
         if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted Linux runners may not expose KVM. Explicitly permit
+          # the emulator's TCG software CPU backend instead of launching with
+          # -accel off and then polling a device that can never appear.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           arch: x86_64
           target: google_apis
           avd-name: daymark-ci-api35
           force-avd-creation: true
-          emulator-boot-timeout: 300
+          emulator-boot-timeout: 600
           cores: 2
           ram-size: 2048M
           heap-size: 512M
