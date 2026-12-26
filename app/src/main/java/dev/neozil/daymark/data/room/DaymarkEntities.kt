@@ -135,3 +135,12 @@ data class RoomMigrationMetadataEntity(
     @PrimaryKey @ColumnInfo(name = "key") val key: String,
     @ColumnInfo(name = "value") val value: String
 )
+
+@Entity(tableName = "migration_issues", indices = [Index(value = ["source"])])
+data class RoomMigrationIssueEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "source") val source: String,
+    @ColumnInfo(name = "record_key_hash") val recordKeyHash: String,
+    @ColumnInfo(name = "issue_code") val issueCode: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long
+)
