@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -997,6 +998,7 @@ fun InsightsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        val weightLineColor = MaterialTheme.colorScheme.primary
                         Canvas(Modifier.fillMaxWidth().height(88.dp)) {
                             val points = weightValues.mapIndexed { index, value ->
                                 val x = if (weightValues.size <= 1) size.width / 2f
@@ -1007,7 +1009,7 @@ fun InsightsScreen(
                             }
                             points.zipWithNext().forEach { (from, to) ->
                                 drawLine(
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = weightLineColor,
                                     start = from,
                                     end = to,
                                     strokeWidth = 3.dp.toPx(),
@@ -1015,7 +1017,7 @@ fun InsightsScreen(
                                 )
                             }
                             points.forEach { point ->
-                                drawCircle(MaterialTheme.colorScheme.primary, radius = 5.dp.toPx(), center = point)
+                                drawCircle(weightLineColor, radius = 5.dp.toPx(), center = point)
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
