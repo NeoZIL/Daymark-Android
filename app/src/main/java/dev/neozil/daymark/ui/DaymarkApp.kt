@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import dev.neozil.daymark.core.AmountUnits
 import dev.neozil.daymark.core.HabitDaySummary
 import dev.neozil.daymark.core.HabitKind
@@ -151,6 +152,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
     var napGoalMinutes by rememberSaveable { mutableStateOf(0) }
     var bedtimeGoal by rememberSaveable { mutableStateOf("") }
     var wakeTimeGoal by rememberSaveable { mutableStateOf("") }
+    var sleepCountsTowardDailyGoal by rememberSaveable { mutableStateOf(true) }
+    var sleepCardCompact by rememberSaveable { mutableStateOf(true) }
     var calorieGoalKcal by rememberSaveable { mutableStateOf(0) }
     var weightFrequency by rememberSaveable { mutableStateOf(MeasurementFrequency.DAILY) }
     val preferences = remember(context) { context.getSharedPreferences("daymark_preferences", 0) }
@@ -183,6 +186,8 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
         napGoalMinutes = preferences.getInt("nap_goal_minutes", 0).coerceIn(0, 240)
         bedtimeGoal = preferences.getString("bedtime_goal", "").orEmpty()
         wakeTimeGoal = preferences.getString("wake_time_goal", "").orEmpty()
+        sleepCountsTowardDailyGoal = preferences.getBoolean("sleep_daily_goal", true)
+        sleepCardCompact = preferences.getBoolean("sleep_card_compact", true)
         calorieGoalKcal = preferences.getInt("calorie_goal_kcal", 0).coerceIn(0, 6000)
         weightFrequency = MeasurementFrequency.fromKey(preferences.getString("weight_frequency", "daily"))
     }
@@ -297,7 +302,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.End
             ) {
-                if (current == Destination.TODAY || current == Destination.HABITS) {
+                if (current == Destination.HABITS) {
                     FilledTonalButton(
                         onClick = { showCreateDialog = true },
                         modifier = Modifier.padding(bottom = 8.dp).height(44.dp),
@@ -353,6 +358,34 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
                 currentTimeMillis = currentTimeMillis,
                 sleepGoalHours = sleepGoalHours,
                 napGoalMinutes = napGoalMinutes,
+                bedtimeGoal = bedtimeGoal,
+                wakeTimeGoal = wakeTimeGoal,
+                sleepCountsTowardDailyGoal = sleepCountsTowardDailyGoal,
+                sleepCardCompact = sleepCardCompact,
+                onSleepGoalChange = { value ->
+                    sleepGoalHours = value.coerceIn(0, 12)
+                    preferences.edit().putInt("sleep_goal_hours", sleepGoalHours).apply()
+                },
+                onNapGoalChange = { value ->
+                    napGoalMinutes = value.coerceIn(0, 240)
+                    preferences.edit().putInt("nap_goal_minutes", napGoalMinutes).apply()
+                },
+                onBedtimeGoalChange = { value ->
+                    bedtimeGoal = value
+                    preferences.edit().putString("bedtime_goal", value).apply()
+                },
+                onWakeTimeGoalChange = { value ->
+                    wakeTimeGoal = value
+                    preferences.edit().putString("wake_time_goal", value).apply()
+                },
+                onSleepCountsTowardDailyGoalChange = { value ->
+                    sleepCountsTowardDailyGoal = value
+                    preferences.edit().putBoolean("sleep_daily_goal", value).apply()
+                },
+                onSleepCardCompactChange = { value ->
+                    sleepCardCompact = value
+                    preferences.edit().putBoolean("sleep_card_compact", value).apply()
+                },
                 activeSessions = activeSessions,
                 appreciation = appreciation,
                 onStartActivitySession = onStartActivitySession,
@@ -454,26 +487,6 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit)
             Destination.SETTINGS -> SettingsScreen(
                 darkTheme = darkTheme,
                 onDarkThemeChange = onDarkThemeChange,
-                sleepGoalHours = sleepGoalHours,
-                onSleepGoalChange = { hours ->
-                    sleepGoalHours = hours.coerceIn(0, 12)
-                    preferences.edit().putInt("sleep_goal_hours", sleepGoalHours).apply()
-                },
-                napGoalMinutes = napGoalMinutes,
-                onNapGoalChange = { value ->
-                    napGoalMinutes = value.coerceIn(0, 240)
-                    preferences.edit().putInt("nap_goal_minutes", napGoalMinutes).apply()
-                },
-                bedtimeGoal = bedtimeGoal,
-                onBedtimeGoalChange = { value ->
-                    bedtimeGoal = value
-                    preferences.edit().putString("bedtime_goal", value).apply()
-                },
-                wakeTimeGoal = wakeTimeGoal,
-                onWakeTimeGoalChange = { value ->
-                    wakeTimeGoal = value
-                    preferences.edit().putString("wake_time_goal", value).apply()
-                },
                 calorieGoalKcal = calorieGoalKcal,
                 onCalorieGoalChange = { value ->
                     calorieGoalKcal = value.coerceIn(0, 6000)
@@ -575,7 +588,16 @@ private fun HabitEditorDialog(
         Pair(0xFF386EBDL, 0xFFDCE9FFL),
         Pair(0xFFB95D83L, 0xFFF8E0E9L),
         Pair(0xFFC27B2DL, 0xFFFFEBD2L),
-        Pair(0xFF7652A6L, 0xFFEDE3FFL)
+        Pair(0xFF7652A6L, 0xFFEDE3FFL),
+        Pair(0xFF177E78L, 0xFFDAF2EFL),
+        Pair(0xFF2E7D54L, 0xFFDCF1E3L),
+        Pair(0xFFB65E32L, 0xFFFFE5D9L),
+        Pair(0xFFC04D52L, 0xFFFFE0E1L),
+        Pair(0xFF526577L, 0xFFE4ECF2L),
+        Pair(0xFFAD4D91L, 0xFFF7DFF0L),
+        Pair(0xFF6C741FL, 0xFFEFF2D5L),
+        Pair(0xFF126F95L, 0xFFD9F0FAL),
+        Pair(0xFF825A3FL, 0xFFF0E4D9L)
     )
     var title by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.title ?: "") }
     var category by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.category ?: "Personal") }
@@ -585,6 +607,8 @@ private fun HabitEditorDialog(
     var countsTowardDailyGoal by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.countsTowardDailyGoal ?: true) }
     var scheduleDays by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.scheduleDays?.toSet() ?: (1..7).toSet()) }
     var widgetLayout by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.widgetLayout ?: WidgetLayout.EXPRESSIVE) }
+    var widgetRows by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.widgetRows ?: 1) }
+    var widgetColumns by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.widgetColumns ?: 1) }
     var progressStyle by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.progressStyle ?: ProgressStyle.DOTTED_RING) }
     var measurementFrequency by rememberSaveable(initialHabit?.id) { mutableStateOf(initialHabit?.measurementFrequency ?: MeasurementFrequency.DAILY) }
     var symbolSearch by rememberSaveable(initialHabit?.id) { mutableStateOf("") }
@@ -761,12 +785,21 @@ private fun HabitEditorDialog(
                     )
                     val visibleSymbols = if (showAllSymbols) HabitSymbolLibrary.search(symbolSearch)
                         else HabitSymbolLibrary.search(symbolSearch).take(12)
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        visibleSymbols.chunked(3).forEach { row ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        visibleSymbols.chunked(6).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 row.forEach { symbol ->
-                                    FilterChip(selected = iconKey == symbol.key, onClick = { iconKey = symbol.key },
-                                        label = { Text(symbol.label) })
+                                    FilterChip(
+                                        selected = iconKey == symbol.key,
+                                        onClick = { iconKey = symbol.key },
+                                        label = {
+                                            Icon(
+                                                habitIcon(symbol.key),
+                                                contentDescription = symbol.label,
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -792,12 +825,32 @@ private fun HabitEditorDialog(
                             )
                         }
                     }
-                    Text("Card layout", style = MaterialTheme.typography.labelLarge)
+                    Text("Card style", style = MaterialTheme.typography.labelLarge)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         WidgetLayout.entries.forEach { style ->
                             FilterChip(selected = widgetLayout == style, onClick = { widgetLayout = style },
                                 label = { Text(style.name.lowercase().replaceFirstChar { it.uppercase() }) })
+                        }
+                    }
+                    Text("Card rows", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (1..2).forEach { value ->
+                            FilterChip(
+                                selected = widgetRows == value,
+                                onClick = { widgetRows = value },
+                                label = { Text("$value row" + if (value == 1) "" else "s") }
+                            )
+                        }
+                    }
+                    Text("Content columns", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (1..2).forEach { value ->
+                            FilterChip(
+                                selected = widgetColumns == value,
+                                onClick = { widgetColumns = value },
+                                label = { Text("$value column" + if (value == 1) "" else "s") }
+                            )
                         }
                     }
                     Text("Progress display", style = MaterialTheme.typography.labelLarge)
@@ -863,6 +916,8 @@ private fun HabitEditorDialog(
                         countsTowardDailyGoal = countsTowardDailyGoal,
                         scheduleDays = scheduleDays.toList().sorted(),
                         widgetLayout = widgetLayout,
+                        widgetRows = widgetRows.coerceIn(1, 2),
+                        widgetColumns = widgetColumns.coerceIn(1, 2),
                         progressStyle = progressStyle,
                         measurementFrequency = measurementFrequency
                     ) ?: HabitRecord(
@@ -880,6 +935,8 @@ private fun HabitEditorDialog(
                         countsTowardDailyGoal = countsTowardDailyGoal,
                         scheduleDays = scheduleDays.toList().sorted(),
                         widgetLayout = widgetLayout,
+                        widgetRows = widgetRows.coerceIn(1, 2),
+                        widgetColumns = widgetColumns.coerceIn(1, 2),
                         progressStyle = progressStyle,
                         measurementFrequency = measurementFrequency
                     )
@@ -889,6 +946,8 @@ private fun HabitEditorDialog(
             ) { Text(if (initialHabit == null) "Create habit" else "Save changes") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        modifier = Modifier.fillMaxWidth(0.94f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         shape = RoundedCornerShape(28.dp)
     )
 }
