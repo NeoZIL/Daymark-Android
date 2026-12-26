@@ -1,0 +1,317 @@
+package dev.neozil.daymark.data
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
+import java.time.Instant
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+data class BackupExportSummary(
+    val archiveBytes: Long,
+    val archiveSha256: String,
+    val databaseCount: Int,
+    val tableCount: Int,
+    val recordCount: Long,
+    val verifiedAtMillis: Long
+)
+
+/**
+ * Export-only protection layer for the pre-Room databases.
+ *
+ * This class never changes, renames or deletes a source database. Callers must close
+ * every SQLiteOpenHelper before invoking exportToUri so that no app write can race
+ * the raw database-file snapshot. The resulting archive is checksum-verified in the
+ * cache, written to the user-selected URI, and read back before success is returned.
+ */
+object LegacyBackupManager {
+    private const val FORMAT_ID = "daymark-legacy-backup"
+    private const val FORMAT_VERSION = 1
+    private const val PREFERENCES_NAME = "daymark_preferences"
+
+    private val databaseNames = listOf(
+        "daymark.db",
+        "daymark_sleep.db",
+        "daymark_activity_sessions.db",
+        "daymark_wellness.db"
+    )
+
+    private data class Snapshot(
+        val name: String,
+        val file: File,
+        val schemaVersion: Int,
+        val tableCounts: Map<String, Long>,
+        val sha256: String
+    ) {
+        val recordCount: Long get() = tableCounts.values.sum()
+    }
+
+    /**
+     * Creates a complete archive in app cache, writes it to [destination], then
+     * reads the selected destination back and compares SHA-256 before returning.
+     */
+    @Throws(IOException::class)
+    fun exportToUri(context: Context, destination: Uri): BackupExportSummary {
+        val appContext = context.applicationContext
+        val archive = createVerifiedArchive(appContext)
+        val expectedHash = sha256(FileInputStream(archive))
+        val byteCount = archive.length()
+        try {
+            val output = appContext.contentResolver.openOutputStream(destination, "wt")
+                ?: throw IOException("The selected destination could not be opened for writing.")
+            output.use { stream ->
+                FileInputStream(archive).use { input -> input.copyTo(stream) }
+                stream.flush()
+            }
+
+            val input = appContext.contentResolver.openInputStream(destination)
+                ?: throw IOException("The destination was written, but could not be reopened for verification.")
+            val actualHash = input.use(::sha256)
+            if (!actualHash.equals(expectedHash, ignoreCase = true)) {
+                throw IOException("Backup verification failed: the saved file does not match the generated archive.")
+            }
+
+            val verifiedAt = System.currentTimeMillis()
+            val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+            if (!preferences.edit().putLong("data_last_verified_backup_at", verifiedAt).commit()) {
+                throw IOException("The backup file was verified, but the local backup timestamp could not be saved.")
+            }
+
+            val manifest = ZipFile(archive).use { zip ->
+                JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().use { it.readText() })
+            }
+            return BackupExportSummary(
+                archiveBytes = byteCount,
+                archiveSha256 = actualHash,
+                databaseCount = manifest.getInt("databaseCount"),
+                tableCount = manifest.getInt("tableCount"),
+                recordCount = manifest.getLong("recordCount"),
+                verifiedAtMillis = verifiedAt
+            )
+        } finally {
+            archive.delete()
+        }
+    }
+
+    /**
+     * Creates and independently verifies the ZIP in private cache. Exposed for
+     * instrumentation tests; it never mutates the actual database files.
+     */
+    @Throws(IOException::class)
+    internal fun createVerifiedArchive(context: Context): File {
+        val appContext = context.applicationContext
+        val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+
+        // Synchronize pending apply() writes before snapshotting the preference values.
+        if (!preferences.edit().commit()) {
+            throw IOException("Unable to flush app preferences before backup.")
+        }
+
+        val snapshots = mutableListOf<Snapshot>()
+        for (databaseName in databaseNames) {
+            val source = appContext.getDatabasePath(databaseName)
+            if (!source.exists()) continue
+            if (!source.isFile || source.length() <= 0L) {
+                throw IOException("The local database $databaseName is empty or unreadable. No backup was created.")
+            }
+
+            val wal = File(source.parentFile, source.name + "-wal")
+            val journal = File(source.parentFile, source.name + "-journal")
+            if (journal.exists() && journal.length() > 0L) {
+                throw IOException("The $databaseName database has an unfinished journal. Close Daymark and retry the backup.")
+            }
+            if (wal.exists() && wal.length() > 0L) {
+                throw IOException("The $databaseName database still has a write-ahead log after database handles were closed. No partial snapshot was created.")
+            }
+
+            val schemaAndCounts = inspectDatabase(source)
+            snapshots += Snapshot(
+                name = databaseName,
+                file = source,
+                schemaVersion = schemaAndCounts.first,
+                tableCounts = schemaAndCounts.second,
+                sha256 = sha256(FileInputStream(source))
+            )
+        }
+
+        if (snapshots.isEmpty()) {
+            throw IOException("No Daymark databases were found. The app data was not changed.")
+        }
+
+        val preferencesBytes = encodePreferences(preferences.all).toByteArray(Charsets.UTF_8)
+        val preferencesHash = sha256(preferencesBytes)
+        val totalTables = snapshots.sumOf { it.tableCounts.size }
+        val totalRecords = snapshots.sumOf { it.recordCount }
+        val manifest = JSONObject().apply {
+            put("format", FORMAT_ID)
+            put("formatVersion", FORMAT_VERSION)
+            put("createdAt", Instant.now().toString())
+            put("createdAtEpochMillis", System.currentTimeMillis())
+            put("applicationId", appContext.packageName)
+            val packageInfo = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+            put("appVersionName", packageInfo.versionName ?: "unknown")
+            put("appVersionCode", if (android.os.Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else @Suppress("DEPRECATION") packageInfo.versionCode.toLong())
+            put("databaseCount", snapshots.size)
+            put("tableCount", totalTables)
+            put("recordCount", totalRecords)
+            put("preferencesEntryCount", preferences.all.size)
+            put("checksumAlgorithm", "SHA-256")
+            put("databases", JSONArray().apply {
+                snapshots.forEach { snapshot ->
+                    put(JSONObject().apply {
+                        put("file", "databases/${snapshot.name}")
+                        put("schemaVersion", snapshot.schemaVersion)
+                        put("bytes", snapshot.file.length())
+                        put("sha256", snapshot.sha256)
+                        put("recordCount", snapshot.recordCount)
+                        put("tables", JSONObject().apply {
+                            snapshot.tableCounts.forEach { (table, count) -> put(table, count) }
+                        })
+                    })
+                }
+            })
+            put("preferences", JSONObject().apply {
+                put("file", "preferences/daymark_preferences.json")
+                put("bytes", preferencesBytes.size)
+                put("sha256", preferencesHash)
+            })
+        }
+
+        val archive = File.createTempFile("daymark-backup-", ".daymarkbackup", appContext.cacheDir)
+        try {
+            ZipOutputStream(FileOutputStream(archive)).use { zip ->
+                snapshots.forEach { snapshot ->
+                    zip.putNextEntry(ZipEntry("databases/${snapshot.name}"))
+                    FileInputStream(snapshot.file).use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+                zip.putNextEntry(ZipEntry("preferences/daymark_preferences.json"))
+                zip.write(preferencesBytes)
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("manifest.json"))
+                zip.write(manifest.toString(2).toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            verifyArchive(archive)
+            return archive
+        } catch (error: Exception) {
+            archive.delete()
+            if (error is IOException) throw error
+            throw IOException("The Daymark backup archive could not be created or verified.", error)
+        }
+    }
+
+    private fun inspectDatabase(file: File): Pair<Int, Map<String, Long>> {
+        val database = try {
+            SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+        } catch (error: Exception) {
+            throw IOException("The local database ${file.name} could not be opened safely.", error)
+        }
+        database.use { db ->
+            val integrity = db.rawQuery("PRAGMA quick_check", null).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else "no result"
+            }
+            if (!integrity.equals("ok", ignoreCase = true)) {
+                throw IOException("The ${file.name} database failed its integrity check: $integrity. No backup was reported successful.")
+            }
+
+            val tables = mutableListOf<String>()
+            db.rawQuery(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+                null
+            ).use { cursor ->
+                while (cursor.moveToNext()) tables += cursor.getString(0)
+            }
+
+            val counts = linkedMapOf<String, Long>()
+            tables.forEach { table ->
+                val quotedTable = "\"" + table.replace("\"", "\"\"") + "\""
+                val count = db.rawQuery("SELECT COUNT(*) FROM $quotedTable", null).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+                }
+                counts[table] = count
+            }
+            return db.version to counts
+        }
+    }
+
+    private fun encodePreferences(values: Map<String, *>): String {
+        val payload = JSONObject()
+        values.toSortedMap().forEach { (key, value) ->
+            val encoded = when (value) {
+                is String -> JSONObject().put("type", "string").put("value", value)
+                is Boolean -> JSONObject().put("type", "boolean").put("value", value)
+                is Int -> JSONObject().put("type", "int").put("value", value)
+                is Long -> JSONObject().put("type", "long").put("value", value)
+                is Float -> JSONObject().put("type", "float").put("value", value.toDouble())
+                is Set<*> -> JSONObject().put(
+                    "type", "string_set"
+                ).put("value", JSONArray(value.filterIsInstance<String>().sorted()))
+                null -> JSONObject().put("type", "null").put("value", JSONObject.NULL)
+                else -> throw IOException("Unsupported preference value for key $key. The backup was not created.")
+            }
+            payload.put(key, encoded)
+        }
+        return JSONObject().put("format", "daymark-preferences").put("version", 1)
+            .put("values", payload).toString(2)
+    }
+
+    private fun verifyArchive(archive: File) {
+        ZipFile(archive).use { zip ->
+            val manifestEntry = zip.getEntry("manifest.json")
+                ?: throw IOException("Backup manifest is missing.")
+            val manifest = JSONObject(zip.getInputStream(manifestEntry).bufferedReader().use { it.readText() })
+            if (manifest.optString("format") != FORMAT_ID || manifest.optInt("formatVersion") != FORMAT_VERSION) {
+                throw IOException("Backup archive format validation failed.")
+            }
+
+            val expectedFiles = mutableListOf<Pair<String, String>>()
+            val databases = manifest.getJSONArray("databases")
+            for (index in 0 until databases.length()) {
+                val entry = databases.getJSONObject(index)
+                expectedFiles += entry.getString("file") to entry.getString("sha256")
+            }
+            val preferences = manifest.getJSONObject("preferences")
+            expectedFiles += preferences.getString("file") to preferences.getString("sha256")
+
+            val expectedNames = expectedFiles.map { it.first }.toSet() + "manifest.json"
+            val actualNames = zip.entries().asSequence().map { it.name }.toSet()
+            if (actualNames != expectedNames) {
+                throw IOException("Backup archive contains missing or unexpected files.")
+            }
+            expectedFiles.forEach { (name, expectedHash) ->
+                val entry = zip.getEntry(name) ?: throw IOException("Backup entry $name is missing.")
+                val actualHash = zip.getInputStream(entry).use(::sha256)
+                if (!actualHash.equals(expectedHash, ignoreCase = true)) {
+                    throw IOException("Backup checksum validation failed for $name.")
+                }
+            }
+        }
+    }
+
+    private fun sha256(file: File): String = FileInputStream(file).use(::sha256)
+
+    private fun sha256(bytes: ByteArray): String = sha256(bytes.inputStream())
+
+    private fun sha256(input: InputStream): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        input.use { stream ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val read = stream.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+    }
+}
