@@ -1,11 +1,10 @@
 package dev.neozil.daymark
 
-import androidx.compose.ui.test.assertExists
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -23,7 +22,7 @@ class SleepDensitySettingsTest {
     fun densitySelectionAppliesAndPersistsImmediatelyInBothDirections() {
         val preferences = composeRule.activity.getSharedPreferences("daymark_preferences", 0)
 
-        composeRule.onNodeWithTag("sleep-settings-button").assertExists().performClick()
+        composeRule.onNodeWithTag("sleep-settings-button").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("sleep-density-current")
@@ -42,7 +41,7 @@ class SleepDensitySettingsTest {
             composeRule.activity.onBackPressedDispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Your sleep routine").assertExists()
+        composeRule.onNodeWithText("Your sleep routine").fetchSemanticsNode()
 
         composeRule.onNodeWithTag("sleep-settings-button").performClick()
         composeRule.waitForIdle()
@@ -56,6 +55,6 @@ class SleepDensitySettingsTest {
             composeRule.activity.onBackPressedDispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Your sleep routine").assertDoesNotExist()
+        assertTrue(composeRule.onAllNodesWithText("Your sleep routine").fetchSemanticsNodes().isEmpty())
     }
 }
