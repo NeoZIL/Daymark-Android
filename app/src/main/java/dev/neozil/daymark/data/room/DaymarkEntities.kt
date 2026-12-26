@@ -144,3 +144,10 @@ data class RoomMigrationIssueEntity(
     @ColumnInfo(name = "issue_code") val issueCode: String,
     @ColumnInfo(name = "created_at") val createdAt: Long
 )
+
+@Entity(tableName = "app_preferences")
+data class RoomAppPreferenceEntity(
+    @PrimaryKey @ColumnInfo(name = "key") val key: String,
+    @ColumnInfo(name = "value_type") val valueType: String,
+    @ColumnInfo(name = "value_json") val valueJson: String
+)
