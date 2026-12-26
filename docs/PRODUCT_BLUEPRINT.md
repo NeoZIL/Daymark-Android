@@ -333,8 +333,13 @@ Any future code reuse requires a fresh review of the exact file's copyright, lic
 ### Health modules
 - Sleep records actual start/end timestamps. Night-sleep progress counts overlap with the local 20:00–08:00 window and attributes completed overnight sessions to their wake date. The default duration goal is 8 hours and can be disabled; nap, bedtime and wake-time targets are independently optional.
 - Water supports configurable quick-add values. Steps and Workout have starter templates; custom timed activities share the session engine.
-- Calories are manually logged as kcal with an optional daily target. No food-recognition or nutrition-database service is implied.
-- Body weight supports kg/lb and daily, weekly or monthly recording cadence, with period summaries and no forced target weight.
+- Calories are manually logged as dated kcal entries with an optional daily target. Insights shows a 7-day daily intake visualisation and a date-annotated recent-entry table. No food-recognition or nutrition-database service is implied.
+- Body weight supports kg/lb, one saved measurement per calendar date, and an Insights display range of 7, 30 or 90 days. The range changes only the visible trend/table, never the recording cadence. Show the measurement date, value and change from the previous reading; do not imply that a gain or loss is inherently good or bad. No forced target weight.
+
+### Freestyle timed tracking
+- Session habits may enable Freestyle time tracking in the habit editor. Freestyle records actual elapsed time and dated start/stop sessions without a daily duration target.
+- Freestyle sessions do not contribute a fabricated percentage or to the daily-goal denominator. The Today tile shows elapsed time and the accumulated time total; habit detail shows a dated session history.
+- Existing goal-based timed sessions remain available. Switching a session habit to freestyle must not erase saved session history.
 
 ### History, Insights and interaction
 - History shows date-level completion percentages and per-habit records. The daily-goal denominator contains only scheduled, goal-enabled habits explicitly opted into daily completion.
