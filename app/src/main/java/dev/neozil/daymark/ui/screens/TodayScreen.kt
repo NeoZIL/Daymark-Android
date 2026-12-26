@@ -15,6 +15,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -864,6 +865,30 @@ private fun SleepTrackerCard(
                     modifier = Modifier.weight(1f)
                 )
             }
+            if (!compactCard) {
+                Spacer(Modifier.height(13.dp))
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        "Your sleep routine",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    val routineTargets = buildList {
+                        if (bedtimeGoal.isNotBlank()) add("Bedtime $bedtimeGoal")
+                        if (wakeTimeGoal.isNotBlank()) add("Wake-up $wakeTimeGoal")
+                    }
+                    Text(
+                        if (routineTargets.isEmpty()) "Add bedtime and wake-up targets in Sleep settings."
+                        else routineTargets.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f)
+                    )
+                }
+            }
             futureNightSession?.let { future ->
                 val futureWake = Instant.ofEpochMilli(future.endAt!!).atZone(zone)
                 Text(
@@ -875,7 +900,7 @@ private fun SleepTrackerCard(
             }
 
             if (goalHours > 0) {
-                Spacer(Modifier.height(13.dp))
+                Spacer(Modifier.height(if (compactCard) 10.dp else 17.dp))
                 val wakeDate = nightSessions.lastOrNull()?.let {
                     Instant.ofEpochMilli(it.endAt ?: nowMillis).atZone(zone).toLocalDate()
                 }
@@ -943,7 +968,7 @@ private fun SleepTrackerCard(
                 }
             }
 
-            Spacer(Modifier.height(11.dp))
+            Spacer(Modifier.height(if (compactCard) 9.dp else 17.dp))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 SleepActionPill(
                     label = if (active == null) "Start sleep / nap" else "Wake up & save",
@@ -957,7 +982,7 @@ private fun SleepTrackerCard(
                 modifier = Modifier.align(Alignment.End)
             ) { Text("Add past sleep") }
 
-            Spacer(Modifier.height(DaymarkSpacing.section))
+            Spacer(Modifier.height(if (compactCard) 10.dp else 18.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Naps today",
@@ -1005,7 +1030,7 @@ private fun SleepTrackerCard(
 
             val recent = sessions.filter {
                 it.endAt != null && SleepTracking.durationMinutes(it, nowMillis) >= 1
-            }.sortedByDescending { it.startAt }.take(2)
+            }.sortedByDescending { it.startAt }.take(if (compactCard) 1 else 3)
             if (recent.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Text(
@@ -1526,9 +1551,52 @@ private fun SleepSettingsSection(
                 )
             }
             Text("Sleep card density", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = compact, onClick = { compact = true }, label = { Text("Compact") })
-                FilterChip(selected = !compact, onClick = { compact = false }, label = { Text("Comfortable") })
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                listOf(true, false).forEach { compactOption ->
+                    val selected = compact == compactOption
+                    Card(
+                        onClick = { compact = compactOption },
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerLow
+                        ),
+                        border = BorderStroke(
+                            if (selected) 2.dp else 1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ) {
+                        Column(
+                            Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                if (compactOption) "Compact" else "Comfortable",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                repeat(if (compactOption) 2 else 3) { index ->
+                                    Surface(
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                            else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        shape = MaterialTheme.shapes.extraSmall,
+                                        modifier = Modifier.weight(1f)
+                                            .height(if (compactOption) 12.dp else 18.dp)
+                                    ) {}
+                                }
+                            }
+                            Text(
+                                if (compactOption) "Essential metrics, less space"
+                                else "More context and breathing room",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
             validationError?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
