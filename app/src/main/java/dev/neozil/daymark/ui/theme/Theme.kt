@@ -161,10 +161,14 @@ fun DaymarkTheme(
     val preset = DaymarkPalettes.firstOrNull { it.id == appearance.presetId }
         ?: DaymarkPalettes.first()
     val isCustom = appearance.presetId == "custom"
-    val primary = colorFromHex(if (isCustom) appearance.customPrimary else preset.primary, Forest)
-    val secondary = colorFromHex(if (isCustom) appearance.customSecondary else preset.secondary, Color(0xFFB94F83))
-    val accent = colorFromHex(if (isCustom) appearance.customAccent else preset.accent, Color(0xFFB66C20))
     val base = if (darkTheme) DaymarkDarkColors else DaymarkLightColors
+    val isDaymarkDefault = !isCustom && appearance.presetId == "daymark"
+    val primary = if (isDaymarkDefault) base.primary
+        else colorFromHex(if (isCustom) appearance.customPrimary else preset.primary, Forest)
+    val secondary = if (isDaymarkDefault) base.secondary
+        else colorFromHex(if (isCustom) appearance.customSecondary else preset.secondary, Color(0xFFB94F83))
+    val accent = if (isDaymarkDefault) base.tertiary
+        else colorFromHex(if (isCustom) appearance.customAccent else preset.accent, Color(0xFFB66C20))
     val intensity = appearance.intensity.coerceIn(0f, 1f)
     val effectivePrimary = if (appearance.mode == ThemeMode.MONOCHROME) {
         mix(primary, Color.Gray, 0.75f)
@@ -175,12 +179,12 @@ fun DaymarkTheme(
         ThemeMode.MONOCHROME -> mix(secondary, Color.Gray, 0.8f)
         else -> secondary
     }
-    val primaryContainer = if (darkTheme) {
+    val primaryContainer = if (isDaymarkDefault) base.primaryContainer else if (darkTheme) {
         mix(base.primaryContainer, effectivePrimary, 0.28f + intensity * 0.18f)
     } else {
         mix(base.primaryContainer, effectivePrimary, 0.08f + intensity * 0.12f)
     }
-    val secondaryContainer = if (darkTheme) {
+    val secondaryContainer = if (isDaymarkDefault) base.secondaryContainer else if (darkTheme) {
         mix(base.secondaryContainer, effectiveSecondary, 0.24f + intensity * 0.16f)
     } else {
         mix(base.secondaryContainer, effectiveSecondary, 0.07f + intensity * 0.10f)
@@ -189,16 +193,17 @@ fun DaymarkTheme(
         if (background.luminance() > 0.42f) Color(0xFF171629) else Color.White
     val colors = base.copy(
         primary = effectivePrimary,
-        onPrimary = readableForeground(effectivePrimary),
+        onPrimary = if (isDaymarkDefault) base.onPrimary else readableForeground(effectivePrimary),
         primaryContainer = primaryContainer,
-        onPrimaryContainer = readableForeground(primaryContainer),
+        onPrimaryContainer = if (isDaymarkDefault) base.onPrimaryContainer else readableForeground(primaryContainer),
         secondary = effectiveSecondary,
-        onSecondary = readableForeground(effectiveSecondary),
+        onSecondary = if (isDaymarkDefault) base.onSecondary else readableForeground(effectiveSecondary),
         secondaryContainer = secondaryContainer,
-        onSecondaryContainer = readableForeground(secondaryContainer),
+        onSecondaryContainer = if (isDaymarkDefault) base.onSecondaryContainer else readableForeground(secondaryContainer),
         tertiary = accent,
-        onTertiary = readableForeground(accent),
-        onTertiaryContainer = readableForeground(mix(base.tertiaryContainer, accent, 0.25f))
+        onTertiary = if (isDaymarkDefault) base.onTertiary else readableForeground(accent),
+        onTertiaryContainer = if (isDaymarkDefault) base.onTertiaryContainer
+            else readableForeground(mix(base.tertiaryContainer, accent, 0.25f))
     )
     val backgroundEnd = when (appearance.mode) {
         ThemeMode.GRADIENT -> mix(base.background, effectivePrimary, intensity * 0.12f)
