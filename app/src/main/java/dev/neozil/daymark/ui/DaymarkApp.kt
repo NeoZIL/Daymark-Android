@@ -98,6 +98,7 @@ import dev.neozil.daymark.ui.screens.HabitDetailScreen
 import dev.neozil.daymark.ui.screens.InsightsScreen
 import dev.neozil.daymark.ui.screens.SettingsScreen
 import dev.neozil.daymark.ui.screens.TodayScreen
+import dev.neozil.daymark.ui.screens.habitIcon
 import dev.neozil.daymark.ui.theme.DaymarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
