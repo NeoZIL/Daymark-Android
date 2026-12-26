@@ -692,7 +692,7 @@ private fun SleepTrackerCard(
     val lastNightRecordedMinutes = nightSessionsTouchingToday.sumOf {
         SleepTracking.durationMinutes(it, nowMillis)
     }
-    val todayNaps = sessions.filter { it.kind == SleepKind.NAP && it.endAt != null }
+    val todayNaps = sessions.filter { it.kind == SleepKind.NAP }
         .filter { SleepTracking.sessionDate(it, zone) == today }
     val napMinutes = todayNaps.sumOf { SleepTracking.durationMinutes(it, nowMillis) }
     val lastNap = todayNaps.maxByOrNull { it.endAt ?: it.startAt }
