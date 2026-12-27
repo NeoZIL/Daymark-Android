@@ -45,7 +45,8 @@ class RoomRecordLifecycleTest {
                     type = "reading",
                     startAt = 1_000L,
                     endAt = null,
-                    note = ""
+                    note = "",
+                    activeMarker = 1
                 )
             )
         )
@@ -87,7 +88,8 @@ class RoomRecordLifecycleTest {
                     type = "reading",
                     startAt = 1_000L,
                     endAt = null,
-                    note = ""
+                    note = "",
+                    activeMarker = 1
                 )
             )
         )
