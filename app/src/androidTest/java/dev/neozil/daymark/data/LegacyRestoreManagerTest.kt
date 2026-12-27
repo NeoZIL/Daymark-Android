@@ -98,8 +98,11 @@ class LegacyRestoreManagerTest {
         createInitialDataset()
         closeAllStores()
         archiveFile.writeText("not a Daymark backup")
-        val before = HabitStore(context).use { store ->
-            store.getHabits(includeArchived = true).map { it.id }
+        val beforeStore = HabitStore(context)
+        val before = try {
+            beforeStore.getHabits(includeArchived = true).map { it.id }
+        } finally {
+            beforeStore.close()
         }
 
         val error = runCatching {
@@ -108,8 +111,11 @@ class LegacyRestoreManagerTest {
         assertNotNull(error)
         assertTrue(error is IOException)
 
-        val after = HabitStore(context).use { store ->
-            store.getHabits(includeArchived = true).map { it.id }
+        val afterStore = HabitStore(context)
+        val after = try {
+            afterStore.getHabits(includeArchived = true).map { it.id }
+        } finally {
+            afterStore.close()
         }
         assertEquals(before, after)
     }
