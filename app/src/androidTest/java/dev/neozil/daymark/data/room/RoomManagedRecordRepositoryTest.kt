@@ -79,6 +79,77 @@ class RoomManagedRecordRepositoryTest {
         assertNotNull(database.habitLogs().getById(10L))
     }
 
+
+    @Test
+    fun editsPreserveStableIdsAndLoggedAtWhileUpdatingLinkedContributionAtomically() = runBlocking {
+        database.habits().insertAll(listOf(habit()))
+        database.habitLogs().insertAll(listOf(
+            RoomHabitLogEntity(21L, "reading", "2026-12-25", 2, 123L),
+            RoomHabitLogEntity(22L, "reading", "2026-12-25", 9, 456L)
+        ))
+        database.activitySessions().insertAll(listOf(
+            RoomActivitySessionEntity(
+                id = "linked-session",
+                habitId = "reading",
+                type = "reading",
+                startAt = 1_000L,
+                endAt = 121_000L,
+                note = "old",
+                activeMarker = null,
+                habitLogId = 21L
+            )
+        ))
+
+        assertTrue(repository.edit(
+            ManagedRecordReference.HabitLog(22L),
+            ManagedRecordEdit.HabitProgress("2026-12-26", 8)
+        ))
+        assertEquals(456L, database.habitLogs().getById(22L)?.loggedAt)
+
+        assertTrue(repository.edit(
+            ManagedRecordReference.ActivitySession("linked-session"),
+            ManagedRecordEdit.ActivitySession(
+                startAt = 2_000L,
+                endAt = 242_000L,
+                note = "edited",
+                logDate = "2026-12-27"
+            )
+        ))
+        val editedSession = database.activitySessions().getById("linked-session")
+        val linkedLog = database.habitLogs().getById(21L)
+        assertEquals(2_000L, editedSession?.startAt)
+        assertEquals(242_000L, editedSession?.endAt)
+        assertEquals("edited", editedSession?.note)
+        assertEquals(4, linkedLog?.amount)
+        assertEquals("2026-12-27", linkedLog?.logDate)
+        assertEquals(123L, linkedLog?.loggedAt)
+        assertEquals(8, database.habitLogs().getById(22L)?.amount)
+    }
+
+    @Test
+    fun editingRejectsOverlappingSleepAndActivityIntervals() = runBlocking {
+        database.habits().insertAll(listOf(habit()))
+        database.sleepSessions().insertAll(listOf(
+            RoomSleepSessionEntity(31L, 1_000L, 121_000L, "NAP", 1, null),
+            RoomSleepSessionEntity(32L, 200_000L, 320_000L, "NAP", 1, null)
+        ))
+        database.activitySessions().insertAll(listOf(
+            RoomActivitySessionEntity("a", "reading", "reading", 1_000L, 121_000L, "", null),
+            RoomActivitySessionEntity("b", "reading", "reading", 200_000L, 320_000L, "", null)
+        ))
+
+        assertFalse(repository.edit(
+            ManagedRecordReference.SleepSession(31L),
+            ManagedRecordEdit.SleepSession(150_000L, 260_000L, "NAP")
+        ))
+        assertFalse(repository.edit(
+            ManagedRecordReference.ActivitySession("a"),
+            ManagedRecordEdit.ActivitySession(150_000L, 260_000L, "", "2026-12-27")
+        ))
+        assertEquals(1_000L, database.sleepSessions().getById(31L)?.startAt)
+        assertEquals(1_000L, database.activitySessions().getById("a")?.startAt)
+    }
+
     private fun habit() = RoomHabitEntity(
         id = "reading", title = "Reading", category = "Personal", kind = "count",
         target = 30, unit = "minutes", quickAdds = "1", iconKey = "book",

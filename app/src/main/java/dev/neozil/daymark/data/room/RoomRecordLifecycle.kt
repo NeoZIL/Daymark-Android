@@ -20,6 +20,28 @@ data class CompletedActivitySession(
     val creditedMinutes: Int
 )
 
+sealed interface ManagedRecordEdit {
+    data class HabitProgress(val date: String, val amount: Int) : ManagedRecordEdit
+    data class SleepSession(
+        val startAt: Long,
+        val endAt: Long,
+        val kind: String
+    ) : ManagedRecordEdit
+    data class ActivitySession(
+        val startAt: Long,
+        val endAt: Long,
+        val note: String,
+        val logDate: String
+    ) : ManagedRecordEdit
+    data class WellnessEntry(
+        val date: String,
+        val value: Double,
+        val unit: String,
+        val note: String
+    ) : ManagedRecordEdit
+}
+
+
 /**
  * Transactional record lifecycle for the Room store.
  *
@@ -102,6 +124,115 @@ class RoomRecordLifecycle(private val database: DaymarkDatabase) {
      * The exact contribution ID is written back to the session so subsequent
      * exclusion/deletion cannot accidentally target another day's latest log.
      */
+
+    /**
+     * Edit one typed record while preserving its stable ID and original creation/logged
+     * timestamp. Linked activity progress is updated by its exact linked row ID in the
+     * same transaction. Active sessions cannot be edited.
+     */
+    suspend fun edit(
+        reference: ManagedRecordReference,
+        change: ManagedRecordEdit
+    ): Boolean = database.withTransaction {
+        when {
+            reference is ManagedRecordReference.HabitLog &&
+                change is ManagedRecordEdit.HabitProgress -> {
+                if (change.amount <= 0) return@withTransaction false
+                LocalDate.parse(change.date)
+                val row = database.habitLogs().getById(reference.id)
+                    ?: return@withTransaction false
+                database.habitLogs().update(
+                    row.copy(logDate = change.date, amount = change.amount)
+                ) == 1
+            }
+
+            reference is ManagedRecordReference.SleepSession &&
+                change is ManagedRecordEdit.SleepSession -> {
+                if (change.startAt <= 0L || change.endAt - change.startAt < 60_000L ||
+                    change.kind !in setOf("NAP", "NIGHT_SLEEP")
+                ) return@withTransaction false
+                val row = database.sleepSessions().getById(reference.id)
+                    ?: return@withTransaction false
+                if (row.endAt == null) return@withTransaction false
+                val overlaps = database.sleepSessions().hasOverlappingOther(
+                    reference.id,
+                    change.startAt,
+                    change.endAt
+                )
+                if (overlaps) return@withTransaction false
+                database.sleepSessions().update(
+                    row.copy(
+                        startAt = change.startAt,
+                        endAt = change.endAt,
+                        kind = change.kind,
+                        kindManual = 1,
+                        activeMarker = null
+                    )
+                ) == 1
+            }
+
+            reference is ManagedRecordReference.ActivitySession &&
+                change is ManagedRecordEdit.ActivitySession -> {
+                if (change.startAt <= 0L || change.endAt - change.startAt < 60_000L) {
+                    return@withTransaction false
+                }
+                LocalDate.parse(change.logDate)
+                val row = database.activitySessions().getById(reference.id)
+                    ?: return@withTransaction false
+                if (row.endAt == null) return@withTransaction false
+                val overlaps = database.activitySessions().hasOverlappingOther(
+                    row.habitId,
+                    reference.id,
+                    change.startAt,
+                    change.endAt
+                )
+                if (overlaps) return@withTransaction false
+
+                if (row.habitLogId != null) {
+                    val linkedLog = database.habitLogs().getById(row.habitLogId)
+                        ?: return@withTransaction false
+                    val minutes = ((change.endAt - change.startAt) / 60_000L)
+                        .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    check(database.habitLogs().update(
+                        linkedLog.copy(logDate = change.logDate, amount = minutes)
+                    ) == 1) { "The activity session's linked progress record could not be updated." }
+                }
+                database.activitySessions().update(
+                    row.copy(
+                        startAt = change.startAt,
+                        endAt = change.endAt,
+                        note = change.note,
+                        activeMarker = null
+                    )
+                ) == 1
+            }
+
+            reference is ManagedRecordReference.WellnessEntry &&
+                change is ManagedRecordEdit.WellnessEntry -> {
+                if (!change.value.isFinite() || change.value <= 0.0) return@withTransaction false
+                LocalDate.parse(change.date)
+                val row = database.wellnessEntries().getById(reference.id)
+                    ?: return@withTransaction false
+                val validUnit = when (row.metric) {
+                    "CALORIE_INTAKE" -> change.unit == "kcal"
+                    "BODY_WEIGHT" -> change.unit == "kg" || change.unit == "lb"
+                    else -> false
+                }
+                if (!validUnit) return@withTransaction false
+                database.wellnessEntries().update(
+                    row.copy(
+                        logDate = change.date,
+                        value = change.value,
+                        unit = change.unit,
+                        note = change.note
+                    )
+                ) == 1
+            }
+
+            else -> false
+        }
+    }
+
     suspend fun finishActivitySession(
         sessionId: String,
         endedAt: Long,

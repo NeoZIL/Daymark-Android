@@ -145,6 +145,9 @@ class RoomManagedRecordRepository(private val database: DaymarkDatabase) {
     suspend fun setIncluded(reference: ManagedRecordReference, included: Boolean): Boolean =
         lifecycle.setIncluded(reference, included)
 
+    suspend fun edit(reference: ManagedRecordReference, change: ManagedRecordEdit): Boolean =
+        lifecycle.edit(reference, change)
+
     suspend fun permanentlyDelete(reference: ManagedRecordReference): Boolean =
         lifecycle.permanentlyDelete(reference)
 

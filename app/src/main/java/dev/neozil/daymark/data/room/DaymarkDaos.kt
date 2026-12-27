@@ -91,6 +91,9 @@ interface RoomSleepSessionDao {
     @Query("UPDATE sleep_sessions SET included = :included WHERE id = :id")
     suspend fun setIncluded(id: Long, included: Boolean): Int
 
+    @Query("SELECT EXISTS(SELECT 1 FROM sleep_sessions WHERE id != :id AND start_at < :candidateEnd AND (end_at IS NULL OR end_at > :candidateStart))")
+    suspend fun hasOverlappingOther(id: Long, candidateStart: Long, candidateEnd: Long): Boolean
+
     @Query("DELETE FROM sleep_sessions WHERE id = :id")
     suspend fun deleteById(id: Long): Int
 
@@ -120,6 +123,9 @@ interface RoomActivitySessionDao {
 
     @Query("UPDATE activity_sessions SET included = :included WHERE id = :id")
     suspend fun setIncluded(id: String, included: Boolean): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM activity_sessions WHERE id != :id AND habit_id = :habitId AND start_at < :candidateEnd AND (end_at IS NULL OR end_at > :candidateStart))")
+    suspend fun hasOverlappingOther(habitId: String, id: String, candidateStart: Long, candidateEnd: Long): Boolean
 
     @Query("UPDATE activity_sessions SET habit_log_id = NULL WHERE habit_log_id = :logId")
     suspend fun clearHabitLogLink(logId: Long): Int
