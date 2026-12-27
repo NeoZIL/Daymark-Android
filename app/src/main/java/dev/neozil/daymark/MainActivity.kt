@@ -5,9 +5,22 @@ import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.mutableStateOf
 import dev.neozil.daymark.ui.DaymarkRoot
 
 class MainActivity : ComponentActivity() {
+    private val appIsForeground = mutableStateOf(false)
+
+    override fun onResume() {
+        super.onResume()
+        appIsForeground.value = true
+    }
+
+    override fun onPause() {
+        appIsForeground.value = false
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -26,7 +39,7 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
         setContent {
-            DaymarkRoot()
+            DaymarkRoot(isForeground = appIsForeground.value)
         }
     }
 }

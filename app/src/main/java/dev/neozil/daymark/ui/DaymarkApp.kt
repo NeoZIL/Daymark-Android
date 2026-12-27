@@ -172,7 +172,7 @@ private fun themeAppearanceFromPreferences(preferences: android.content.SharedPr
     )
 
 @Composable
-fun DaymarkRoot() {
+fun DaymarkRoot(isForeground: Boolean) {
     val context = LocalContext.current
     val systemDarkTheme = isSystemInDarkTheme()
     val preferences = remember(context) {
@@ -216,6 +216,7 @@ fun DaymarkRoot() {
                 )
             }
             else -> DaymarkApp(
+                isForeground = isForeground,
                 darkTheme = darkTheme,
                 onDarkThemeChange = { enabled ->
                     darkTheme = enabled
@@ -250,6 +251,7 @@ fun DaymarkRoot() {
 
 @Composable
 private fun DaymarkApp(
+    isForeground: Boolean,
     darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit,
     themeAppearance: ThemeAppearance,
@@ -335,10 +337,20 @@ private fun DaymarkApp(
         }
     }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000)
+    // The saved session timestamps remain the source of truth. Refresh only while
+    // the Activity is resumed, and only poll while a sleep/activity session is active.
+    // Returning to the foreground always recalculates elapsed time immediately.
+    LaunchedEffect(isForeground, activitySessions, sleepSessions) {
+        if (isForeground) {
             currentTimeMillis = System.currentTimeMillis()
+            val hasActiveSession = activitySessions.any { it.endAt == null } ||
+                sleepSessions.any { it.endAt == null }
+            if (hasActiveSession) {
+                while (true) {
+                    delay(30_000L)
+                    currentTimeMillis = System.currentTimeMillis()
+                }
+            }
         }
     }
 
