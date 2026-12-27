@@ -438,7 +438,24 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
         }
     }
     val onUndoProgress: (String) -> Unit = { id ->
-        refreshAfter { withContext(Dispatchers.IO) { store.undoLastLog(id, todayKey) } }
+        scope.launch {
+            val latestEntry = withContext(Dispatchers.IO) {
+                store.getLogsForDate(todayKey).firstOrNull { it.habitId == id }
+            }
+            if (latestEntry == null) {
+                snackbarHostState.showSnackbar(
+                    message = "There is no progress entry for this habit today.",
+                    withDismissAction = true
+                )
+            } else {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                progressUndoCandidate = ProgressUndoCandidate(
+                    logId = latestEntry.id,
+                    habitTitle = habits.firstOrNull { it.id == id }?.title ?: "habit",
+                    amount = latestEntry.amount
+                )
+            }
+        }
     }
     val onStartSleep: () -> Unit = {
         refreshAfter { withContext(Dispatchers.IO) { sleepStore.startSession(System.currentTimeMillis()) } }
@@ -891,7 +908,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
             title = { Text("Undo this progress entry?") },
             text = {
                 Text(
-                    "This removes only the ${candidate.amount} progress entry just saved for " +
+                    "This removes only the ${candidate.amount} progress entry selected for " +
                         candidate.habitTitle + ". All other saved entries will remain unchanged."
                 )
             },
