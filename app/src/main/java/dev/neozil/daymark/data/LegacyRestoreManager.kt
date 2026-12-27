@@ -283,7 +283,10 @@ object LegacyRestoreManager {
                 zip.getInputStream(zipEntry).use { input ->
                     FileOutputStream(stagedDatabase).use { output -> input.copyTo(output) }
                 }
-                if (!sha256(stagedDatabase).equals(metadata.optString("sha256"), ignoreCase = true)) {
+                val expectedHash = metadata.optString("sha256")
+                if (expectedHash.isBlank() ||
+                    !sha256(stagedDatabase).equals(expectedHash, ignoreCase = true)
+                ) {
                     throw IOException("Backup checksum validation failed for $name.")
                 }
                 val inspected = inspectDatabase(stagedDatabase)
