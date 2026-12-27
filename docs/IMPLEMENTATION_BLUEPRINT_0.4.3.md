@@ -53,9 +53,9 @@ The running app currently reads and writes through four separate SQLiteOpenHelpe
 
 | Store | Source file | Current role |
 |---|---|---|
-| Habits and dated habit logs | app/src/main/java/dev/neozil/daymark/data/HabitStore.kt | daymark.db, schema version 4 |
+| Habits and dated habit logs | app/src/main/java/dev/neozil/daymark/data/HabitStore.kt | daymark.db, schema version 5 |
 | Sleep and nap sessions | app/src/main/java/dev/neozil/daymark/data/SleepStore.kt | daymark_sleep.db, schema version 3 |
-| Timed activity sessions | app/src/main/java/dev/neozil/daymark/data/ActivitySessionStore.kt | daymark_activity_sessions.db, schema version 1 |
+| Timed activity sessions | app/src/main/java/dev/neozil/daymark/data/ActivitySessionStore.kt | daymark_activity_sessions.db, schema version 2 |
 | Calories and body weight | app/src/main/java/dev/neozil/daymark/data/WellnessStore.kt | daymark_wellness.db, schema version 1 |
 | App preferences | daymark_preferences SharedPreferences | Theme, sleep goals/density, insights preferences and saved palettes |
 
@@ -707,20 +707,20 @@ If a test cannot be executed, say so and leave the item unverified. Never infer 
 | Four live SQLite stores and preferences identified | Verified | Source inventory inspected. |
 | Room shadow database and importer identified | Verified | Structure inspected; not authoritative live storage. |
 | Existing backup export implementation | Implemented | Export/checksum path exists. Verification caps external archive copy at 512 MB, manifest at 1 MB, each database entry at 256 MB and preference payload at 10 MB; duplicate paths, unexpected files and truncated entries are rejected. User's current device backup still needs confirmation. |
-| Restore UI and restore engine | Implemented | SAF selection, preview, validation, replace confirmation and rollback/recovery code exist; real-device restore verification remains pending. |
+| Restore UI and restore engine | Implemented | SAF selection, preview, validation, replace confirmation and rollback/recovery code exist. Restore allow-lists now include HabitStore v5 and ActivitySessionStore v2; the instrumentation test asserts both current versions. Actual-device restore and parity verification remain pending. |
 | Existing timed-session timestamp persistence | Implemented | Active row and start timestamp exist; timer starts serialize the active check and insert. Completion now persists its end timestamp and pending contribution marker transactionally in ActivitySessionStore v2; real process-death/reboot verification remains pending. |
-| Timed-session completion + habit contribution handoff | Implemented | Live legacy stores use a durable pending marker and idempotent habit-log upsert keyed by session ID. Store-reopen/retry/schema-upgrade instrumentation tests are added; emulator execution and physical interruption testing remain pending. Room retains its independent atomic completion transaction. |
+| Timed-session completion + habit contribution handoff | Implemented | Live legacy stores use a durable pending marker and idempotent habit-log upsert keyed by session ID. Store-reopen/retry/schema-upgrade instrumentation tests are added. CI compiles the new instrumentation sources; emulator execution and physical interruption testing remain pending. Room retains its independent atomic completion transaction. |
 | Existing 30-second UI clock refresh lifecycle | Implemented | Refresh now follows Activity RESUMED state and polls only while a persisted sleep/activity session is active; physical lifecycle verification remains pending. |
 | Universal Record Manager | Implemented | Shared Room repository and expandable typed-management UI exist, but remain disconnected from live routes pending the canonical Room cutover. |
 | Include / Exclude persistence and calculations | Implemented | Room entities, DAOs and calculation queries support included state; existing rows default to included. Live integration remains pending. |
 | Record edit across all module types | Implemented | Typed Room edit paths cover habit progress, sleep, timed activity and wellness entries; live integration remains pending. |
 | Permanent per-record deletion across all modules | Implemented | Typed transactional deletion and linked-session cleanup exist in Room lifecycle; live integration remains pending. |
-| Exact-ID 8-second Undo with confirmation | In progress | Habit progress plus newly inserted wellness and manually added completed sleep records now use exact-ID eight-second Undo with confirmation. Timed activity completion remains deferred until its split legacy writes are replaced by the canonical Room transaction. |
+| Exact-ID 8-second Undo with confirmation | In progress | Habit progress plus newly inserted wellness and manually added completed sleep records use exact-ID eight-second Undo with confirmation. Timed activity Undo remains intentionally unimplemented until a durable cross-store delete handoff can prevent orphaned session or progress rows after interruption. |
 | Search/filter/sort/date grouping | Implemented | Record Manager includes text search, included/excluded filters, newest/oldest sort, date grouping and validated date-range filtering. |
 | Bulk actions | Implemented | Room repository provides transactional bulk Include/Exclude and permanent delete with filtered-selection scoping. |
 | Change/activity history | Not started | New scope; deletion must not create hidden recoverable copies. |
 | Duplicate suggestions | Implemented | Non-destructive duplicate detector and UI suggestions include a Keep both action. |
-| Global Activity Centre inside History | In progress | Read-only cross-module Activity Centre is wired into the existing History destination from live legacy stores, with module filters, search and 7/30/90/365-day or all-time filters. Builder, filter, date-boundary and bounded range-reader tests added; CI verification is pending. Full record actions remain gated on safe canonical-store cutover. |
+| Global Activity Centre inside History | In progress | Read-only cross-module Activity Centre is wired into the existing History destination from live legacy stores, with module filters, search and 7/30/90/365-day or all-time filters. Builder, filter, date-boundary and bounded range-reader unit tests pass in fast CI runs #486, #489 and #490. Compose runtime navigation and UI checks remain pending; full record actions remain gated on safe canonical-store cutover. |
 | Remove only two Sleep Settings input fields | Implemented | Both requested inputs have been removed; stored preference keys and other sleep settings remain intact. |
 | Real-device backup and restore rehearsal | Blocked | Requires the user's actual installed data and a verified external backup. |
 | 0.4.3 implementation phases | In progress | User approved implementation on 27 December 2026; work is proceeding on the dedicated branch. |

@@ -6,6 +6,7 @@
 - Serialized active sleep/timed-activity session checks and inserts in SQLite write transactions; added store-reopen persistence instrumentation tests.
 - Replaced the fragile timed-activity split write with a durable pending marker and idempotent session-ID-keyed habit-progress reconciliation; added retry and legacy-schema-upgrade instrumentation tests.
 - Preserved timed-activity-to-habit-log source links in the Room shadow schema and importer; imports are blocked while a handoff is pending.
+- Added instrumentation fixtures for current HabitStore v5 / ActivitySessionStore v2 import-link preservation and for rejecting imports with pending progress handoffs; these compile in CI but still need emulator execution.
 - Split CI into fast push/PR validation and independent manual release-signing and emulator checkpoints.
 - Updated backup-restore schema allow-lists for HabitStore v5 and ActivitySessionStore v2, with assertions in the restore instrumentation test; kept session date conversion compatible with minSdk 26.
 - Added a read-only Global Activity Centre inside History using live legacy-store records, with module, text-search and 7/30/90/365-day/all-time filters.
