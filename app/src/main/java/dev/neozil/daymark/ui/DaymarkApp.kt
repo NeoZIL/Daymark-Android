@@ -69,6 +69,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -132,6 +134,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
@@ -146,6 +149,12 @@ private enum class Destination(val label: String, val icon: ImageVector, val vis
     SETTINGS("Settings", Icons.Outlined.Settings, visible = false),
     HABIT_DETAIL("Habit details", Icons.Outlined.CheckCircle, visible = false)
 }
+
+private data class ProgressUndoCandidate(
+    val logId: Long,
+    val habitTitle: String,
+    val amount: Int
+)
 
 @Composable
 fun DaymarkRoot() {
@@ -235,6 +244,7 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var editingHabit by remember { mutableStateOf<HabitRecord?>(null) }
     var deleteCandidate by remember { mutableStateOf<HabitRecord?>(null) }
+    var progressUndoCandidate by remember { mutableStateOf<ProgressUndoCandidate?>(null) }
     var sleepDeleteCandidate by remember { mutableStateOf<SleepSession?>(null) }
     var customHabit by remember { mutableStateOf<HabitRecord?>(null) }
 
@@ -336,8 +346,9 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
             }
         }
     }
-    BackHandler(enabled = current != Destination.TODAY || showCreateDialog || editingHabit != null || deleteCandidate != null || customHabit != null || sleepDeleteCandidate != null) {
+    BackHandler(enabled = current != Destination.TODAY || showCreateDialog || editingHabit != null || deleteCandidate != null || progressUndoCandidate != null || customHabit != null || sleepDeleteCandidate != null) {
         when {
+            progressUndoCandidate != null -> progressUndoCandidate = null
             sleepDeleteCandidate != null -> sleepDeleteCandidate = null
             deleteCandidate != null -> deleteCandidate = null
             customHabit != null -> customHabit = null
@@ -358,12 +369,56 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
         val before = todayTotals[id] ?: 0
         val after = before + amount
         val reachedGoal = habit != null && habit.goalEnabled && before < habit.target && after >= habit.target
-        refreshAfter(
-            change = { withContext(Dispatchers.IO) { store.addLog(id, todayKey, amount) } },
-            afterCommit = {
-                if (reachedGoal) appreciation = AppreciationLibrary.entries().random()
+        scope.launch {
+            var insertedLogId: Long? = null
+            var committed = false
+            var refreshFailed = false
+            try {
+                dataMutex.withLock {
+                    insertedLogId = withContext(Dispatchers.IO) { store.addLog(id, todayKey, amount) }
+                    committed = true
+                    if (reachedGoal) appreciation = AppreciationLibrary.entries().random()
+                    try {
+                        refreshAll()
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        refreshFailed = true
+                    }
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                if (!committed) {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(
+                        message = "Daymark couldn't save that progress entry. Your existing records were kept.",
+                        actionLabel = "Dismiss",
+                        withDismissAction = true
+                    )
+                    return@launch
+                }
+                refreshFailed = true
             }
-        )
+
+            val savedId = insertedLogId ?: return@launch
+            // A new successful save replaces the previous Undo window and any older confirmation.
+            progressUndoCandidate = null
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = withTimeoutOrNull(8_000L) {
+                snackbarHostState.showSnackbar(
+                    message = if (refreshFailed) "Progress saved, but the screen couldn't refresh" else "Progress saved",
+                    actionLabel = "Undo",
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Indefinite
+                )
+            }
+            if (result == SnackbarResult.ActionPerformed) {
+                progressUndoCandidate = ProgressUndoCandidate(
+                    logId = savedId,
+                    habitTitle = habit?.title ?: "habit",
+                    amount = amount
+                )
+            }
+        }
     }
     val activeSessions = activitySessions.filter { it.endAt == null }.associateBy { it.habitId }
     val onStartActivitySession: (String, String) -> Unit = { id, type ->
@@ -827,6 +882,41 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                 }) { Text("Delete permanently", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { deleteCandidate = null }) { Text("Cancel") } }
+        )
+    }
+
+    progressUndoCandidate?.let { candidate ->
+        AlertDialog(
+            onDismissRequest = { progressUndoCandidate = null },
+            title = { Text("Undo this progress entry?") },
+            text = {
+                Text(
+                    "This removes only the ${candidate.amount} progress entry just saved for " +
+                        candidate.habitTitle + ". All other saved entries will remain unchanged."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    refreshAfter(
+                        afterCommit = { progressUndoCandidate = null },
+                        change = {
+                            val removed = withContext(Dispatchers.IO) {
+                                store.undoLogById(candidate.logId)
+                            }
+                            check(removed) {
+                                "That exact progress entry could not be found. No other entry was removed."
+                            }
+                        }
+                    )
+                }) {
+                    Text("Undo entry", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { progressUndoCandidate = null }) {
+                    Text("Keep entry")
+                }
+            }
         )
     }
 
