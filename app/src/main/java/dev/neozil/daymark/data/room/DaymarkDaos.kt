@@ -6,6 +6,23 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 
+data class RoomHabitDailyTotal(
+    @androidx.room.ColumnInfo(name = "habit_id") val habitId: String,
+    @androidx.room.ColumnInfo(name = "total") val total: Int
+)
+
+data class RoomHabitHistoryTotal(
+    @androidx.room.ColumnInfo(name = "log_date") val date: String,
+    @androidx.room.ColumnInfo(name = "habit_id") val habitId: String,
+    @androidx.room.ColumnInfo(name = "total") val total: Int
+)
+
+data class RoomWellnessDailyTotal(
+    @androidx.room.ColumnInfo(name = "metric") val metric: String,
+    @androidx.room.ColumnInfo(name = "log_date") val date: String,
+    @androidx.room.ColumnInfo(name = "total") val total: Double
+)
+
 @Dao
 interface RoomHabitDao {
     @Query("SELECT * FROM habits ORDER BY sort_order ASC, created_on ASC, id ASC")
@@ -28,6 +45,12 @@ interface RoomHabitLogDao {
 
     @Query("SELECT * FROM habit_logs WHERE habit_id = :habitId ORDER BY log_date ASC, logged_at ASC, id ASC")
     suspend fun getForHabit(habitId: String): List<RoomHabitLogEntity>
+
+    @Query("SELECT habit_id, SUM(amount) AS total FROM habit_logs WHERE log_date = :date AND included = 1 GROUP BY habit_id")
+    suspend fun getIncludedTotalsForDate(date: String): List<RoomHabitDailyTotal>
+
+    @Query("SELECT log_date, habit_id, SUM(amount) AS total FROM habit_logs WHERE log_date >= :startDate AND log_date <= :endDate AND included = 1 GROUP BY log_date, habit_id ORDER BY log_date ASC, habit_id ASC")
+    suspend fun getIncludedHistory(startDate: String, endDate: String): List<RoomHabitHistoryTotal>
 
     @Query("SELECT * FROM habit_logs WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): RoomHabitLogEntity?
@@ -56,6 +79,9 @@ interface RoomSleepSessionDao {
     @Query("SELECT * FROM sleep_sessions ORDER BY start_at ASC, id ASC")
     suspend fun getAll(): List<RoomSleepSessionEntity>
 
+    @Query("SELECT * FROM sleep_sessions WHERE included = 1 AND end_at IS NOT NULL ORDER BY start_at ASC, id ASC")
+    suspend fun getIncludedCompleted(): List<RoomSleepSessionEntity>
+
     @Query("SELECT * FROM sleep_sessions WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): RoomSleepSessionEntity?
 
@@ -82,6 +108,9 @@ interface RoomSleepSessionDao {
 interface RoomActivitySessionDao {
     @Query("SELECT * FROM activity_sessions ORDER BY start_at ASC, id ASC")
     suspend fun getAll(): List<RoomActivitySessionEntity>
+
+    @Query("SELECT * FROM activity_sessions WHERE included = 1 AND end_at IS NOT NULL ORDER BY start_at ASC, id ASC")
+    suspend fun getIncludedCompleted(): List<RoomActivitySessionEntity>
 
     @Query("SELECT * FROM activity_sessions WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): RoomActivitySessionEntity?
@@ -112,6 +141,12 @@ interface RoomActivitySessionDao {
 interface RoomWellnessDao {
     @Query("SELECT * FROM wellness_entries ORDER BY log_date ASC, logged_at ASC, id ASC")
     suspend fun getAll(): List<RoomWellnessEntryEntity>
+
+    @Query("SELECT * FROM wellness_entries WHERE included = 1 AND metric = :metric ORDER BY log_date ASC, logged_at ASC, id ASC")
+    suspend fun getIncludedForMetric(metric: String): List<RoomWellnessEntryEntity>
+
+    @Query("SELECT metric, log_date, SUM(value) AS total FROM wellness_entries WHERE included = 1 AND log_date >= :startDate AND log_date <= :endDate GROUP BY metric, log_date ORDER BY log_date ASC, metric ASC")
+    suspend fun getIncludedDailyTotals(startDate: String, endDate: String): List<RoomWellnessDailyTotal>
 
     @Query("SELECT * FROM wellness_entries WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): RoomWellnessEntryEntity?
