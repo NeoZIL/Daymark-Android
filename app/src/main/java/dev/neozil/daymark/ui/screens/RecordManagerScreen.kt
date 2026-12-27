@@ -380,37 +380,40 @@ fun RecordManagerScreen(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = fromDateText,
-                onValueChange = {
-                    fromDateText = it
-                    selectedKeys = emptySet()
-                },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                label = { Text("From · YYYY-MM-DD") }
-            )
-            OutlinedTextField(
-                value = toDateText,
-                onValueChange = {
-                    toDateText = it
-                    selectedKeys = emptySet()
-                },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                label = { Text("To · YYYY-MM-DD") }
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = fromDateText,
+                    onValueChange = {
+                        fromDateText = it.filter { character -> character.isDigit() || character == '-' }.take(10)
+                        selectedKeys = emptySet()
+                    },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    label = { Text("From date") }
+                )
+                OutlinedTextField(
+                    value = toDateText,
+                    onValueChange = {
+                        toDateText = it.filter { character -> character.isDigit() || character == '-' }.take(10)
+                        selectedKeys = emptySet()
+                    },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    label = { Text("To date") }
+                )
+            }
             if (fromDateText.isNotBlank() || toDateText.isNotBlank()) {
-                TextButton(onClick = {
-                    fromDateText = ""
-                    toDateText = ""
-                    selectedKeys = emptySet()
-                }) { Text("Clear") }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = {
+                        fromDateText = ""
+                        toDateText = ""
+                        selectedKeys = emptySet()
+                    }) { Text("Clear date filter") }
+                }
             }
         }
         dateRangeError?.let {
