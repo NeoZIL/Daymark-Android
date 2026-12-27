@@ -7,6 +7,7 @@
 - Replaced the fragile timed-activity split write with a durable pending marker and idempotent session-ID-keyed habit-progress reconciliation; added retry and legacy-schema-upgrade instrumentation tests.
 - Preserved timed-activity-to-habit-log source links in the Room shadow schema and importer; imports are blocked while a handoff is pending.
 - Split CI into fast push/PR validation and independent manual release-signing and emulator checkpoints.
+- Updated backup-restore schema allow-lists for HabitStore v5 and ActivitySessionStore v2, with assertions in the restore instrumentation test; kept session date conversion compatible with minSdk 26.
 - Added a read-only Global Activity Centre inside History using live legacy-store records, with module, text-search and 7/30/90/365-day/all-time filters.
 - Added exact-ID 8-second Undo with confirmation for newly inserted calorie, body-weight and manually added completed sleep records; habit progress retains exact-ID Undo.
 - Bounded backup archive/manifest/database/preferences verification and reject unexpected/duplicate ZIP entries and size mismatches.

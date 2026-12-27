@@ -60,6 +60,8 @@ class LegacyRestoreManagerTest {
 
         val preview = LegacyRestoreManager.preview(context, Uri.fromFile(archiveFile))
         assertEquals(4, preview.databaseCount)
+        assertEquals(5, preview.databases.single { it.fileName == "daymark.db" }.schemaVersion)
+        assertEquals(2, preview.databases.single { it.fileName == "daymark_activity_sessions.db" }.schemaVersion)
         assertTrue(preview.tableCount > 0)
         assertTrue(preview.recordCount > 0)
 

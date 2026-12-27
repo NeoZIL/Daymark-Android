@@ -121,9 +121,10 @@ class ActivitySessionStore(
     fun finishSession(
         habitId: String,
         endedAt: Long = System.currentTimeMillis(),
-        progressLogDate: String = LocalDate.ofInstant(
-            Instant.ofEpochMilli(endedAt), ZoneId.systemDefault()
-        ).toString()
+        progressLogDate: String = Instant.ofEpochMilli(endedAt)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+            .toString()
     ): Boolean {
         require(habitId.isNotBlank())
         LocalDate.parse(progressLogDate)

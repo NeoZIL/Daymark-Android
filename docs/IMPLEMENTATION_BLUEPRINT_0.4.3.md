@@ -101,6 +101,9 @@ The ActivitySessionStore v1→v2 migration defaults existing completed sessions 
 
 This is a recoverable two-store handoff, not a cross-database atomic commit. It still needs its instrumentation tests and a physical-device interruption test before it can be marked Verified.
 
+ 
+Restore compatibility is part of this change: the restore validator now accepts HabitStore schema v5 and ActivitySessionStore schema v2, while retaining support for earlier supported versions. The restore instrumentation test asserts both current schema versions. Session completion-date derivation uses java.time APIs available at the app's API 26 minimum.
+
 ### 2.5 Current timer display and recovery
 
 The active activity session is persisted immediately with its start timestamp and nullable end timestamp. On reload, active sessions are reconstructed from rows whose end timestamp is null. The session duration method calculates elapsed time from the saved start timestamp and current time.
