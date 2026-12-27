@@ -158,14 +158,30 @@ internal fun buildActivityCentreItems(
     }.sortedWith(compareByDescending<ActivityCentreItem> { it.timestamp }.thenBy { it.id })
 }
 
+internal enum class ActivityCentreRange(val label: String, val days: Int?) {
+    ALL("All time", null),
+    WEEK("7 days", 7),
+    MONTH("30 days", 30),
+    QUARTER("90 days", 90),
+    YEAR("1 year", 365)
+}
+
 internal fun filterActivityCentreItems(
     records: List<ActivityCentreItem>,
     category: ActivityCentreCategory,
-    query: String
+    query: String,
+    rangeDays: Int? = null,
+    now: Long = System.currentTimeMillis()
 ): List<ActivityCentreItem> {
+    require(rangeDays == null || rangeDays > 0) { "The activity range must be positive." }
     val normalized = query.trim().lowercase()
+    val earliestTimestamp = rangeDays?.let { now - it.toLong() * 24L * 60L * 60L * 1000L }
     return records.asSequence()
         .filter { category == ActivityCentreCategory.ALL || it.category == category }
+        .filter {
+            it.timestamp <= now &&
+                (earliestTimestamp == null || it.timestamp >= earliestTimestamp)
+        }
         .filter {
             normalized.isBlank() ||
                 it.title.lowercase().contains(normalized) ||
@@ -183,11 +199,14 @@ fun ActivityCentreScreen(
     modifier: Modifier = Modifier
 ) {
     var categoryName by rememberSaveable { mutableStateOf(ActivityCentreCategory.ALL.name) }
+    var rangeName by rememberSaveable { mutableStateOf(ActivityCentreRange.ALL.name) }
     var query by rememberSaveable { mutableStateOf("") }
     val category = ActivityCentreCategory.entries.firstOrNull { it.name == categoryName }
         ?: ActivityCentreCategory.ALL
-    val visible = remember(records, category, query) {
-        filterActivityCentreItems(records, category, query)
+    val range = ActivityCentreRange.entries.firstOrNull { it.name == rangeName }
+        ?: ActivityCentreRange.ALL
+    val visible = remember(records, category, range, query) {
+        filterActivityCentreItems(records, category, query, range.days)
     }
 
     Column(modifier = modifier) {
@@ -206,6 +225,18 @@ fun ActivityCentreScreen(
                 FilterChip(
                     selected = category == option,
                     onClick = { categoryName = option.name },
+                    label = { Text(option.label) }
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ActivityCentreRange.entries.forEach { option ->
+                FilterChip(
+                    selected = range == option,
+                    onClick = { rangeName = option.name },
                     label = { Text(option.label) }
                 )
             }

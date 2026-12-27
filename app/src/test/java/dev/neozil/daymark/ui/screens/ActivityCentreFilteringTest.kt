@@ -19,6 +19,31 @@ class ActivityCentreFilteringTest {
     }
 
     @Test
+    fun dateRangeUsesExactRollingBoundaryAndExcludesFutureRows() {
+        val now = 1_800_000_000_000L
+        val oneDay = 24L * 60L * 60L * 1000L
+        val records = listOf(
+            item("inside", ActivityCentreCategory.HABITS, "Reading", "pages", now - oneDay),
+            item("boundary", ActivityCentreCategory.SLEEP, "Sleep", "rest", now - 7L * oneDay),
+            item("outside", ActivityCentreCategory.CALORIES, "Calories", "intake", now - 7L * oneDay - 1L),
+            item("future", ActivityCentreCategory.BODY_WEIGHT, "Weight", "kg", now + 1L)
+        )
+
+        assertEquals(
+            listOf("inside", "boundary"),
+            filterActivityCentreItems(
+                records, ActivityCentreCategory.ALL, "", rangeDays = 7, now = now
+            ).map { it.id }
+        )
+        assertEquals(
+            listOf("inside", "boundary", "outside"),
+            filterActivityCentreItems(
+                records, ActivityCentreCategory.ALL, "", rangeDays = null, now = now
+            ).map { it.id }
+        )
+    }
+
+    @Test
     fun searchMatchesDetailsAndKeepsNewestFirstOrdering() {
         val records = listOf(
             item("older", ActivityCentreCategory.HABITS, "Reading", "20 pages", 100L),
