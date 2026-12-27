@@ -166,6 +166,8 @@ import dev.neozil.daymark.ui.theme.ThemeGradientDirection
 import dev.neozil.daymark.ui.theme.LocalDaymarkGradients
 import dev.neozil.daymark.data.WellnessEntry
 import dev.neozil.daymark.data.BackupExportSummary
+import dev.neozil.daymark.data.BackupRestorePreview
+import dev.neozil.daymark.data.BackupRestoreSummary
 import dev.neozil.daymark.data.room.LegacyImportSummary
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -1229,6 +1231,9 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onExportBackup: suspend (Uri) -> BackupExportSummary,
     onRehearseMigration: suspend () -> LegacyImportSummary,
+    onPreviewRestore: suspend (Uri) -> BackupRestorePreview,
+    onRestoreBackup: suspend (Uri) -> BackupRestoreSummary,
+    onPreferencesRestored: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var expandedSection by rememberSaveable { mutableStateOf("presets") }
@@ -1244,6 +1249,11 @@ fun SettingsScreen(
     var backupBusy by rememberSaveable { mutableStateOf(false) }
     var migrationBusy by rememberSaveable { mutableStateOf(false) }
     var migrationStatus by rememberSaveable { mutableStateOf("Migration rehearsal has not been run.") }
+    var restoreBusy by rememberSaveable { mutableStateOf(false) }
+    var restoreStatus by rememberSaveable { mutableStateOf("No restore file selected.") }
+    var restorePreview by remember { mutableStateOf<BackupRestorePreview?>(null) }
+    var restoreUriString by rememberSaveable { mutableStateOf<String?>(null) }
+    var showRestoreConfirmation by rememberSaveable { mutableStateOf(false) }
     val backupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
@@ -1265,6 +1275,30 @@ fun SettingsScreen(
                     backupStatus = "Backup failed: ${error.message ?: "Unknown error"}"
                 } finally {
                     backupBusy = false
+                }
+            }
+        }
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) {
+            restoreStatus = "Restore selection cancelled."
+        } else {
+            coroutineScope.launch {
+                restoreBusy = true
+                restoreStatus = "Checking backup contents and checksums…"
+                restorePreview = null
+                restoreUriString = null
+                try {
+                    val preview = onPreviewRestore(uri)
+                    restorePreview = preview
+                    restoreUriString = uri.toString()
+                    restoreStatus = "Backup validated. Review its contents before replacing Daymark data."
+                } catch (error: Exception) {
+                    restoreStatus = "Backup validation failed: ${error.message ?: "Unknown error"}"
+                } finally {
+                    restoreBusy = false
                 }
             }
         }
@@ -1356,6 +1390,100 @@ fun SettingsScreen(
                     color = if (migrationStatus.startsWith("Rehearsal blocked")) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                Text("Restore from backup", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Choose a Daymark backup to validate first. Restore replaces all current records and settings; merge is not available.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(
+                    enabled = !restoreBusy && !backupBusy && !migrationBusy,
+                    onClick = {
+                        restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                    }
+                ) {
+                    Text(if (restoreBusy) "Checking backup…" else "Choose backup to restore")
+                }
+                restorePreview?.let { preview ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Backup preview", style = MaterialTheme.typography.titleSmall)
+                            Text("Created: " + preview.createdAt, style = MaterialTheme.typography.bodySmall)
+                            Text("Backup app version: " + preview.appVersionName, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                preview.databaseCount.toString() + " databases · " +
+                                    preview.tableCount + " tables · " + preview.recordCount + " records",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            preview.databases.forEach { database ->
+                                Text(
+                                    database.fileName + " · " + database.recordCount + " rows · schema " + database.schemaVersion,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TextButton(
+                                enabled = !restoreBusy,
+                                onClick = { showRestoreConfirmation = true }
+                            ) { Text("Replace existing Daymark data") }
+                        }
+                    }
+                }
+                Text(
+                    restoreStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (restoreStatus.startsWith("Backup validation failed") ||
+                        restoreStatus.startsWith("Restore failed")) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (showRestoreConfirmation) {
+                    AlertDialog(
+                        onDismissRequest = { if (!restoreBusy) showRestoreConfirmation = false },
+                        title = { Text("Replace all Daymark data?") },
+                        text = {
+                            Text(
+                                "This replaces your current habits, progress history, sleep and activity sessions, wellness records and app preferences with the selected backup. Daymark first creates a verified rollback archive. Do not close the app during restore."
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                enabled = !restoreBusy && restoreUriString != null,
+                                onClick = {
+                                    val selectedUri = restoreUriString?.let(Uri::parse) ?: return@TextButton
+                                    coroutineScope.launch {
+                                        restoreBusy = true
+                                        restoreStatus = "Creating a safety snapshot and restoring backup…"
+                                        try {
+                                            val result = onRestoreBackup(selectedUri)
+                                            onPreferencesRestored()
+                                            restoreStatus = "Restored " + result.preview.recordCount +
+                                                " records from the selected backup."
+                                            restorePreview = null
+                                            restoreUriString = null
+                                            showRestoreConfirmation = false
+                                        } catch (error: Exception) {
+                                            restoreStatus = "Restore failed: ${error.message ?: "Unknown error"}"
+                                        } finally {
+                                            restoreBusy = false
+                                        }
+                                    }
+                                }
+                            ) { Text(if (restoreBusy) "Restoring…" else "Replace data") }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                enabled = !restoreBusy,
+                                onClick = { showRestoreConfirmation = false }
+                            ) { Text("Cancel") }
+                        }
+                    )
+                }
                 Text(
                     backupStatus,
                     style = MaterialTheme.typography.bodySmall,

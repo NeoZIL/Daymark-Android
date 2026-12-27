@@ -113,6 +113,7 @@ import dev.neozil.daymark.data.WellnessMetric
 import dev.neozil.daymark.data.HabitStore
 import dev.neozil.daymark.data.SleepStore
 import dev.neozil.daymark.data.LegacyBackupManager
+import dev.neozil.daymark.data.LegacyRestoreManager
 import dev.neozil.daymark.data.room.DaymarkDatabaseProvider
 import dev.neozil.daymark.data.room.LegacyImportSummary
 import dev.neozil.daymark.data.room.LegacyRoomImporter
@@ -156,6 +157,20 @@ private data class ProgressUndoCandidate(
     val amount: Int
 )
 
+private fun themeAppearanceFromPreferences(preferences: android.content.SharedPreferences): ThemeAppearance =
+    ThemeAppearance(
+        presetId = preferences.getString("theme_preset", "daymark") ?: "daymark",
+        mode = ThemeMode.fromKey(preferences.getString("theme_mode", "gradient") ?: "gradient"),
+        intensity = preferences.getFloat("theme_intensity", 0.36f),
+        gradientDirection = ThemeGradientDirection.fromKey(
+            preferences.getString("theme_gradient_direction", "diagonal") ?: "diagonal"
+        ),
+        customName = preferences.getString("theme_custom_name", "My palette") ?: "My palette",
+        customPrimary = preferences.getString("theme_custom_primary", "#5055C8") ?: "#5055C8",
+        customSecondary = preferences.getString("theme_custom_secondary", "#B94F83") ?: "#B94F83",
+        customAccent = preferences.getString("theme_custom_accent", "#B66C20") ?: "#B66C20"
+    )
+
 @Composable
 fun DaymarkRoot() {
     val context = LocalContext.current
@@ -164,49 +179,77 @@ fun DaymarkRoot() {
         context.getSharedPreferences("daymark_preferences", 0)
     }
     var darkTheme by rememberSaveable { mutableStateOf(preferences.getBoolean("appearance_dark", systemDarkTheme)) }
-    var appearance by remember {
-        mutableStateOf(
-            ThemeAppearance(
-                presetId = preferences.getString("theme_preset", "daymark") ?: "daymark",
-                mode = ThemeMode.fromKey(preferences.getString("theme_mode", "gradient") ?: "gradient"),
-                intensity = preferences.getFloat("theme_intensity", 0.36f),
-                gradientDirection = ThemeGradientDirection.fromKey(
-                    preferences.getString("theme_gradient_direction", "diagonal") ?: "diagonal"
-                ),
-                customName = preferences.getString("theme_custom_name", "My palette") ?: "My palette",
-                customPrimary = preferences.getString("theme_custom_primary", "#5055C8") ?: "#5055C8",
-                customSecondary = preferences.getString("theme_custom_secondary", "#B94F83") ?: "#B94F83",
-                customAccent = preferences.getString("theme_custom_accent", "#B66C20") ?: "#B66C20"
-            )
-        )
+    var appearance by remember { mutableStateOf(themeAppearanceFromPreferences(preferences)) }
+    var restoreRecoveryComplete by remember(context) { mutableStateOf(false) }
+    var restoreRecoveryError by remember(context) { mutableStateOf<String?>(null) }
+    LaunchedEffect(context) {
+        try {
+            withContext(Dispatchers.IO) {
+                LegacyRestoreManager.recoverInterruptedRestore(context)
+            }
+            restoreRecoveryComplete = true
+        } catch (error: Exception) {
+            restoreRecoveryError = error.message ?: "Unknown recovery error"
+        }
     }
     DaymarkTheme(darkTheme = darkTheme, appearance = appearance) {
-        DaymarkApp(
-            darkTheme = darkTheme,
-            onDarkThemeChange = { enabled ->
-                darkTheme = enabled
-                preferences.edit().putBoolean("appearance_dark", enabled).apply()
-            },
-            themeAppearance = appearance,
-            onThemeAppearanceChange = { updated ->
-                appearance = updated
-                preferences.edit()
-                    .putString("theme_preset", updated.presetId)
-                    .putString("theme_mode", updated.mode.key)
-                    .putFloat("theme_intensity", updated.intensity)
-                    .putString("theme_gradient_direction", updated.gradientDirection.key)
-                    .putString("theme_custom_name", updated.customName)
-                    .putString("theme_custom_primary", updated.customPrimary)
-                    .putString("theme_custom_secondary", updated.customSecondary)
-                    .putString("theme_custom_accent", updated.customAccent)
-                    .apply()
+        when {
+            !restoreRecoveryComplete -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Checking Daymark data safety…", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        )
+            restoreRecoveryError != null -> Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text("Data recovery needs attention", style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    restoreRecoveryError ?: "Daymark could not recover its previous data.",
+                    color = MaterialTheme.colorScheme.error
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Daymark has blocked database startup to protect your records. Keep the app data intact and contact support before clearing storage or uninstalling.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            else -> DaymarkApp(
+                darkTheme = darkTheme,
+                onDarkThemeChange = { enabled ->
+                    darkTheme = enabled
+                    preferences.edit().putBoolean("appearance_dark", enabled).apply()
+                },
+                themeAppearance = appearance,
+                onThemeAppearanceChange = { updated ->
+                    appearance = updated
+                    preferences.edit()
+                        .putString("theme_preset", updated.presetId)
+                        .putString("theme_mode", updated.mode.key)
+                        .putFloat("theme_intensity", updated.intensity)
+                        .putString("theme_gradient_direction", updated.gradientDirection.key)
+                        .putString("theme_custom_name", updated.customName)
+                        .putString("theme_custom_primary", updated.customPrimary)
+                        .putString("theme_custom_secondary", updated.customSecondary)
+                        .putString("theme_custom_accent", updated.customAccent)
+                        .apply()
+                },
+                onPreferencesRestored = {
+                    darkTheme = preferences.getBoolean("appearance_dark", systemDarkTheme)
+                    appearance = themeAppearanceFromPreferences(preferences)
+                }
+            )
+        }
     }
 }
 
 @Composable
-private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, themeAppearance: ThemeAppearance, onThemeAppearanceChange: (ThemeAppearance) -> Unit) {
+private fun DaymarkApp(
+    darkTheme: Boolean,
+    onDarkThemeChange: (Boolean) -> Unit,
+    themeAppearance: ThemeAppearance,
+    onThemeAppearanceChange: (ThemeAppearance) -> Unit,
+    onPreferencesRestored: () -> Unit
+) {
     val context = LocalContext.current
     val store = remember(context) { HabitStore(context.applicationContext) }
     val sleepStore = remember(context) { SleepStore(context.applicationContext) }
@@ -806,8 +849,6 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                     dataMutex.withLock {
                         try {
                             withContext(Dispatchers.IO) {
-                                // Keep the actual 0.4.1 stores authoritative. Import only
-                                // into an ephemeral Room database for record-parity rehearsal.
                                 store.close()
                                 sleepStore.close()
                                 activitySessionStore.close()
@@ -820,11 +861,42 @@ private fun DaymarkApp(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit,
                                 }
                             }
                         } finally {
-                            // Re-open and refresh the existing live stores on success or failure.
                             refreshAll()
                         }
                     }
                 },
+                onPreviewRestore = { uri ->
+                    withContext(Dispatchers.IO) { LegacyRestoreManager.preview(context, uri) }
+                },
+                onRestoreBackup = { uri ->
+                    dataMutex.withLock {
+                        var safeToRefresh = false
+                        try {
+                            val result = withContext(Dispatchers.IO) {
+                                store.close()
+                                sleepStore.close()
+                                activitySessionStore.close()
+                                wellnessStore.close()
+                                LegacyRestoreManager.restoreReplace(context, uri)
+                            }
+                            safeToRefresh = true
+                            result
+                        } catch (error: Exception) {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    LegacyRestoreManager.recoverInterruptedRestore(context)
+                                }
+                                safeToRefresh = true
+                            } catch (recoveryError: Exception) {
+                                error.addSuppressed(recoveryError)
+                            }
+                            throw error
+                        } finally {
+                            if (safeToRefresh) refreshAll()
+                        }
+                    }
+                },
+                onPreferencesRestored = onPreferencesRestored,
                 modifier = screenModifier
             )
                     else -> Unit

@@ -20,7 +20,8 @@ data class RestoreDatabasePreview(
     val fileName: String,
     val schemaVersion: Int,
     val tableCount: Int,
-    val recordCount: Long
+    val recordCount: Long,
+    val sha256: String
 )
 
 data class BackupRestorePreview(
@@ -124,6 +125,7 @@ object LegacyRestoreManager {
             replaceDatabases(app, staged)
             applyPreferences(app, staged.preferenceValues)
             verifyInstalledDatabases(app, staged.preview)
+            verifyPreferences(app, staged.preferenceValues)
 
             marker.delete()
             rollbackArchive.delete()
@@ -304,7 +306,8 @@ object LegacyRestoreManager {
                     fileName = name,
                     schemaVersion = inspected.first,
                     tableCount = inspected.second.size,
-                    recordCount = recordCount
+                    recordCount = recordCount,
+                    sha256 = expectedHash
                 )
             }
 
@@ -352,6 +355,7 @@ object LegacyRestoreManager {
             replaceDatabases(context, staged)
             applyPreferences(context, staged.preferenceValues)
             verifyInstalledDatabases(context, staged.preview)
+            verifyPreferences(context, staged.preferenceValues)
         } finally {
             staged.directory.deleteRecursively()
         }
@@ -375,9 +379,11 @@ object LegacyRestoreManager {
     private fun verifyInstalledDatabases(context: Context, preview: BackupRestorePreview) {
         for (expected in preview.databases) {
             val actual = inspectDatabase(context.getDatabasePath(expected.fileName))
+            val installedFile = context.getDatabasePath(expected.fileName)
             if (actual.first != expected.schemaVersion ||
                 actual.second.values.sum() != expected.recordCount ||
-                actual.second.size != expected.tableCount
+                actual.second.size != expected.tableCount ||
+                !sha256(installedFile).equals(expected.sha256, ignoreCase = true)
             ) throw IOException("Post-restore verification failed for ${expected.fileName}.")
         }
     }
@@ -398,6 +404,14 @@ object LegacyRestoreManager {
             }
         }
         if (!editor.commit()) throw IOException("Restored app preferences could not be committed.")
+    }
+
+    private fun verifyPreferences(context: Context, expected: Map<String, Any?>) {
+        val actual = context.getSharedPreferences("daymark_preferences", Context.MODE_PRIVATE).all
+        val normalizedActual = actual.filterKeys { !it.startsWith("data_last_verified_backup_") }
+        if (normalizedActual != expected) {
+            throw IOException("Post-restore app preference verification failed.")
+        }
     }
 
     private fun decodePreferences(file: File): Map<String, Any?> {
