@@ -112,7 +112,7 @@ private fun RecordEditDialog(
                 when (initial) {
                     is ManagedRecordEdit.HabitProgress -> {
                         OutlinedTextField(
-                            value = amount, onValueChange = { amount = it.filter(Char::isDigit) },
+                            value = amount, onValueChange = { amount = it.filter { ch -> ch.isDigit() } },
                             label = { Text("Amount") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth()
@@ -217,17 +217,17 @@ private fun RecordEditDialog(
                         }
                         is ManagedRecordEdit.SleepSession -> {
                             val startAt = parseRecordEditorDateTime(start)
-                                ?: error("Enter a valid start date and time.")
+                                ?: throw IllegalArgumentException("Enter a valid start date and time.")
                             val endAt = parseRecordEditorDateTime(end)
-                                ?: error("Enter a valid end date and time.")
+                                ?: throw IllegalArgumentException("Enter a valid end date and time.")
                             require(endAt - startAt >= 60_000L) { "A completed session must last at least one minute." }
                             ManagedRecordEdit.SleepSession(startAt, endAt, sleepKind)
                         }
                         is ManagedRecordEdit.ActivitySession -> {
                             val startAt = parseRecordEditorDateTime(start)
-                                ?: error("Enter a valid start date and time.")
+                                ?: throw IllegalArgumentException("Enter a valid start date and time.")
                             val endAt = parseRecordEditorDateTime(end)
-                                ?: error("Enter a valid end date and time.")
+                                ?: throw IllegalArgumentException("Enter a valid end date and time.")
                             LocalDate.parse(date)
                             require(endAt - startAt >= 60_000L) { "A completed session must last at least one minute." }
                             ManagedRecordEdit.ActivitySession(startAt, endAt, note, date)
