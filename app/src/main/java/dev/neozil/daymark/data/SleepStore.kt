@@ -9,7 +9,7 @@ import dev.neozil.daymark.core.SleepSession
 import dev.neozil.daymark.core.SleepTracking
 
 /** Offline-first timestamp store. Sleep sessions are separate from habit check-ins. */
-class SleepStore(context: Context) : SQLiteOpenHelper(context, "daymark_sleep.db", null, 3) {
+class SleepStore(context: Context, databaseName: String = "daymark_sleep.db") : SQLiteOpenHelper(context, databaseName, null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE sleep_sessions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -66,16 +66,32 @@ class SleepStore(context: Context) : SQLiteOpenHelper(context, "daymark_sleep.db
     /** Returns null when another session is already active. */
     fun startSession(startAt: Long = System.currentTimeMillis()): Long? {
         val db = writableDatabase
-        val active = db.query("sleep_sessions", arrayOf("id"), "end_at IS NULL",
-            null, null, null, "start_at DESC", "1").use { it.moveToFirst() }
-        if (active) return null
-        val values = ContentValues().apply {
-            put("start_at", startAt)
-            putNull("end_at")
-            put("kind", SleepTracking.classify(startAt).name)
-            put("kind_manual", 0)
+        // Serialize the active check and insert so rapid/concurrent starts cannot
+        // create two active timers from separate callers or database helper instances.
+        db.beginTransaction()
+        return try {
+            val active = db.query("sleep_sessions", arrayOf("id"), "end_at IS NULL",
+                null, null, null, "start_at DESC", "1").use { it.moveToFirst() }
+            if (active) {
+                null
+            } else {
+                val values = ContentValues().apply {
+                    put("start_at", startAt)
+                    putNull("end_at")
+                    put("kind", SleepTracking.classify(startAt).name)
+                    put("kind_manual", 0)
+                }
+                val insertedId = db.insert("sleep_sessions", null, values)
+                if (insertedId > 0L) {
+                    db.setTransactionSuccessful()
+                    insertedId
+                } else {
+                    null
+                }
+            }
+        } finally {
+            db.endTransaction()
         }
-        return db.insert("sleep_sessions", null, values).takeIf { it > 0L }
     }
 
     /** Ends the active session; both original timestamps remain available in history. */

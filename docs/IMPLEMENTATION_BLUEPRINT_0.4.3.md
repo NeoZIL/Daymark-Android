@@ -697,7 +697,7 @@ If a test cannot be executed, say so and leave the item unverified. Never infer 
 | Room shadow database and importer identified | Verified | Structure inspected; not authoritative live storage. |
 | Existing backup export implementation | Implemented | Export/checksum path exists; user's current device backup still needs confirmation. |
 | Restore UI and restore engine | Implemented | SAF selection, preview, validation, replace confirmation and rollback/recovery code exist; real-device restore verification remains pending. |
-| Existing timed-session timestamp persistence | Implemented | Active row and start timestamp exist; lifecycle runtime tests still required. |
+| Existing timed-session timestamp persistence | Implemented | Active row and start timestamp exist; timer starts now serialize the active check and insert in one write transaction. Store-reopen persistence tests are added; real process-death/reboot verification remains pending. |
 | Atomic session completion + habit contribution | Implemented | RoomRecordLifecycle completes the session and linked progress row in one transaction; it is not yet connected to live legacy-backed tracking. |
 | Existing 30-second UI clock refresh lifecycle | Implemented | Refresh now follows Activity RESUMED state and polls only while a persisted sleep/activity session is active; physical lifecycle verification remains pending. |
 | Universal Record Manager | Implemented | Shared Room repository and expandable typed-management UI exist, but remain disconnected from live routes pending the canonical Room cutover. |

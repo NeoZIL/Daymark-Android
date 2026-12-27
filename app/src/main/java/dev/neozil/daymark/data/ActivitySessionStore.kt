@@ -19,8 +19,10 @@ data class ActivitySession(
 }
 
 /** Reusable start/stop session storage for Reading, Walking, Workout, Study and other timed habits. */
-class ActivitySessionStore(context: Context) :
-    SQLiteOpenHelper(context, "daymark_activity_sessions.db", null, 1) {
+class ActivitySessionStore(
+    context: Context,
+    databaseName: String = "daymark_activity_sessions.db"
+) : SQLiteOpenHelper(context, databaseName, null, 1) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE activity_sessions (
@@ -60,16 +62,33 @@ class ActivitySessionStore(context: Context) :
 
     fun startSession(habitId: String, type: String, startedAt: Long = System.currentTimeMillis()): String? {
         require(habitId.isNotBlank() && type.isNotBlank())
-        val active = readableDatabase.query("activity_sessions", arrayOf("id"),
-            "habit_id = ? AND end_at IS NULL", arrayOf(habitId), null, null, null, "1"
-        ).use { it.moveToFirst() }
-        if (active) return null
-        val id = UUID.randomUUID().toString()
-        val values = ContentValues().apply {
-            put("id", id); put("habit_id", habitId); put("type", type)
-            put("start_at", startedAt); putNull("end_at"); put("note", "")
+        val db = writableDatabase
+        // Keep the active lookup and insert in one write transaction. The partial
+        // unique index remains the final guard for one active session per habit.
+        db.beginTransaction()
+        return try {
+            val active = db.query("activity_sessions", arrayOf("id"),
+                "habit_id = ? AND end_at IS NULL", arrayOf(habitId), null, null, null, "1"
+            ).use { it.moveToFirst() }
+            if (active) {
+                null
+            } else {
+                val id = UUID.randomUUID().toString()
+                val values = ContentValues().apply {
+                    put("id", id); put("habit_id", habitId); put("type", type)
+                    put("start_at", startedAt); putNull("end_at"); put("note", "")
+                }
+                val inserted = db.insert("activity_sessions", null, values)
+                if (inserted > 0L) {
+                    db.setTransactionSuccessful()
+                    id
+                } else {
+                    null
+                }
+            }
+        } finally {
+            db.endTransaction()
         }
-        return if (writableDatabase.insert("activity_sessions", null, values) > 0L) id else null
     }
 
     /** Reject sub-minute sessions so accidental taps cannot create 0-minute history rows. */
