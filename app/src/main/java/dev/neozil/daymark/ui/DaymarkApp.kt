@@ -187,6 +187,8 @@ fun DaymarkRoot() {
             withContext(Dispatchers.IO) {
                 LegacyRestoreManager.recoverInterruptedRestore(context)
             }
+            darkTheme = preferences.getBoolean("appearance_dark", systemDarkTheme)
+            appearance = themeAppearanceFromPreferences(preferences)
             restoreRecoveryComplete = true
         } catch (error: Exception) {
             restoreRecoveryError = error.message ?: "Unknown recovery error"
@@ -236,6 +238,10 @@ fun DaymarkRoot() {
                 onPreferencesRestored = {
                     darkTheme = preferences.getBoolean("appearance_dark", systemDarkTheme)
                     appearance = themeAppearanceFromPreferences(preferences)
+                },
+                onRecoveryBlocked = { message ->
+                    restoreRecoveryError = message
+                    restoreRecoveryComplete = false
                 }
             )
         }
@@ -248,7 +254,8 @@ private fun DaymarkApp(
     onDarkThemeChange: (Boolean) -> Unit,
     themeAppearance: ThemeAppearance,
     onThemeAppearanceChange: (ThemeAppearance) -> Unit,
-    onPreferencesRestored: () -> Unit
+    onPreferencesRestored: () -> Unit,
+    onRecoveryBlocked: (String) -> Unit
 ) {
     val context = LocalContext.current
     val store = remember(context) { HabitStore(context.applicationContext) }
@@ -889,6 +896,9 @@ private fun DaymarkApp(
                                 safeToRefresh = true
                             } catch (recoveryError: Exception) {
                                 error.addSuppressed(recoveryError)
+                                onRecoveryBlocked(
+                                    "Automatic rollback could not finish: ${recoveryError.message ?: "unknown recovery error"}. Daymark has blocked database access. Restart the app to retry recovery; do not clear storage or uninstall."
+                                )
                             }
                             throw error
                         } finally {
