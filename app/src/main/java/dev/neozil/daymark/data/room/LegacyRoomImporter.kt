@@ -557,7 +557,7 @@ class LegacyRoomImporter(
             }
             val activeByHabit = mutableSetOf<String>()
             val importedSessionIds = mutableSetOf<String>()
-            db.rawQuery("SELECT * FROM activity_sessions ORDER BY id ASC", null).use { cursor ->
+            val mappedSessions = db.rawQuery("SELECT * FROM activity_sessions ORDER BY id ASC", null).use { cursor ->
                 buildList {
                     while (cursor.moveToNext()) {
                         val habitId = cursor.value("habit_id", "")
@@ -595,6 +595,7 @@ class LegacyRoomImporter(
             if (logsBySourceSession.keys.any { it !in importedSessionIds }) {
                 throw LegacyImportException("A habit-progress record references a timed activity session missing from the source database.")
             }
+            mappedSessions
         }
 
         val wellnessDb = openReadOnly(app.getDatabasePath(databaseNames[3]))
