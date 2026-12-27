@@ -123,7 +123,65 @@ class LegacyRoomImporterTest {
         }
     }
 
-    private fun createHabitDatabase(file: File) {
+    @Test
+    fun currentSchemasPreserveTheExactTimedSessionToHabitLogRelationship() = runBlocking {
+        val root = File(
+            composeRule.activity.cacheDir,
+            "legacy-room-current-fixture-${System.currentTimeMillis()}"
+        ).apply { mkdirs() }
+        val context = FixtureContext(composeRule.activity, root)
+        try {
+            context.getSharedPreferences("daymark_preferences", Context.MODE_PRIVATE)
+                .edit().clear().putBoolean("appearance_dark", false).commit()
+
+            createHabitDatabase(context.getDatabasePath("daymark.db"), withSessionLink = true)
+            createSleepDatabase(context.getDatabasePath("daymark_sleep.db"))
+            createActivityDatabase(
+                context.getDatabasePath("daymark_activity_sessions.db"),
+                withProgressOutbox = true
+            )
+            createWellnessDatabase(context.getDatabasePath("daymark_wellness.db"))
+
+            val archive = LegacyBackupManager.createVerifiedArchive(context)
+            val externalBackup = File(root, "external/current-schema.daymarkbackup").apply {
+                parentFile?.mkdirs()
+            }
+            archive.copyTo(externalBackup, overwrite = true)
+            archive.delete()
+
+            val fingerprint = LegacyBackupManager.currentSourceFingerprint(context)
+            val archiveHash = sha256(externalBackup)
+            val backupUri = Uri.fromFile(externalBackup)
+            context.getSharedPreferences("daymark_preferences", Context.MODE_PRIVATE)
+                .edit()
+                .putLong("data_last_verified_backup_at", System.currentTimeMillis())
+                .putString("data_last_verified_backup_source_fingerprint", fingerprint)
+                .putString("data_last_verified_backup_archive_sha256", archiveHash)
+                .putString("data_last_verified_backup_uri", backupUri.toString())
+                .putBoolean("data_last_verified_backup_uri_read_persisted", true)
+                .commit()
+
+            val target = DaymarkDatabaseProvider.createInMemory(context)
+            try {
+                val report = LegacyRoomImporter(context, target).importAfterVerifiedBackup()
+                assertEquals(1, report.habitLogs)
+                assertEquals(1, report.activitySessions)
+
+                val importedLog = target.habitLogs().getAll().single()
+                val importedSession = target.activitySessions().getAll().single()
+                assertEquals(42L, importedLog.id)
+                assertEquals("fixture-activity", importedLog.sourceSessionId)
+                assertEquals("fixture-activity", importedSession.id)
+                assertEquals(42L, importedSession.habitLogId)
+            } finally {
+                target.close()
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private fun createHabitDatabase(file: File, withSessionLink: Boolean = false) {
         file.parentFile?.mkdirs()
         val db = SQLiteDatabase.openOrCreateDatabase(file, null)
         try {
@@ -149,7 +207,7 @@ class LegacyRoomImporterTest {
                 """CREATE TABLE habit_logs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     habit_id TEXT NOT NULL, log_date TEXT NOT NULL,
-                    amount INTEGER NOT NULL, logged_at INTEGER NOT NULL
+                    amount INTEGER NOT NULL, logged_at INTEGER NOT NULL${if (withSessionLink) ", source_session_id TEXT" else ""}
                 )""".trimIndent()
             )
             db.insertOrThrow(
@@ -188,9 +246,10 @@ class LegacyRoomImporterTest {
                     put("log_date", "2026-12-26")
                     put("amount", 500)
                     put("logged_at", 1_798_365_600_000L)
+                    if (withSessionLink) put("source_session_id", "fixture-activity")
                 }
             )
-            db.version = 4
+            db.version = if (withSessionLink) 5 else 4
         } finally {
             db.close()
         }
@@ -223,14 +282,17 @@ class LegacyRoomImporterTest {
         }
     }
 
-    private fun createActivityDatabase(file: File) {
+    private fun createActivityDatabase(
+        file: File,
+        withProgressOutbox: Boolean = false
+    ) {
         val db = SQLiteDatabase.openOrCreateDatabase(file, null)
         try {
             db.execSQL(
                 """CREATE TABLE activity_sessions (
                     id TEXT PRIMARY KEY NOT NULL,
                     habit_id TEXT NOT NULL, type TEXT NOT NULL,
-                    start_at INTEGER NOT NULL, end_at INTEGER, note TEXT NOT NULL DEFAULT ''
+                    start_at INTEGER NOT NULL, end_at INTEGER, note TEXT NOT NULL DEFAULT ''${if (withProgressOutbox) ", progress_log_synced INTEGER NOT NULL DEFAULT 1, progress_log_date TEXT" else ""}
                 )""".trimIndent()
             )
             val end = System.currentTimeMillis() - 60_000L
@@ -243,9 +305,13 @@ class LegacyRoomImporterTest {
                     put("start_at", end - 60_000L)
                     put("end_at", end)
                     put("note", "fixture")
+                    if (withProgressOutbox) {
+                        put("progress_log_synced", 1)
+                        put("progress_log_date", "2026-12-26")
+                    }
                 }
             )
-            db.version = 1
+            db.version = if (withProgressOutbox) 2 else 1
         } finally {
             db.close()
         }
