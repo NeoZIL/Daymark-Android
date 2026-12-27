@@ -284,6 +284,33 @@ class HabitStore(
         return days.map { (date, totals) -> HabitDaySummary(date, totals) }
     }
 
+    /** Returns individual progress rows in a bounded date range, newest first. */
+    fun getLogsForRange(startDate: String, endDate: String, limit: Int = 5000): List<HabitLog> {
+        require(startDate <= endDate) { "The start date must not be after the end date." }
+        val logs = mutableListOf<HabitLog>()
+        readableDatabase.query(
+            "habit_logs",
+            null,
+            "log_date >= ? AND log_date <= ?",
+            arrayOf(startDate, endDate),
+            null,
+            null,
+            "logged_at DESC, id DESC",
+            limit.coerceIn(1, 5000).toString()
+        ).use { c ->
+            while (c.moveToNext()) {
+                logs += HabitLog(
+                    id = c.getLong(c.getColumnIndexOrThrow("id")),
+                    habitId = c.getString(c.getColumnIndexOrThrow("habit_id")),
+                    date = c.getString(c.getColumnIndexOrThrow("log_date")),
+                    amount = c.getInt(c.getColumnIndexOrThrow("amount")),
+                    loggedAt = c.getLong(c.getColumnIndexOrThrow("logged_at"))
+                )
+            }
+        }
+        return logs
+    }
+
     fun getLogsForDate(date: String): List<HabitLog> {
         val logs = mutableListOf<HabitLog>()
         readableDatabase.query(

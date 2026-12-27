@@ -1,0 +1,274 @@
+package dev.neozil.daymark.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.neozil.daymark.core.HabitLog
+import dev.neozil.daymark.core.HabitRecord
+import dev.neozil.daymark.core.SleepKind
+import dev.neozil.daymark.core.SleepSession
+import dev.neozil.daymark.core.SleepTracking
+import dev.neozil.daymark.data.ActivitySession
+import dev.neozil.daymark.data.WellnessEntry
+import dev.neozil.daymark.data.WellnessMetric
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+internal enum class ActivityCentreCategory(val label: String) {
+    ALL("All"),
+    HABITS("Habits"),
+    SLEEP("Sleep"),
+    TIMED_ACTIVITY("Timed"),
+    CALORIES("Calories"),
+    BODY_WEIGHT("Weight")
+}
+
+internal data class ActivityCentreItem(
+    val id: String,
+    val category: ActivityCentreCategory,
+    val title: String,
+    val detail: String,
+    val timestamp: Long,
+    val state: String,
+    val habit: HabitRecord? = null
+)
+
+private fun durationLabel(durationMillis: Long): String {
+    val totalMinutes = durationMillis.coerceAtLeast(0L) / 60_000L
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    return if (hours > 0L) "${hours}h ${minutes}m" else "${minutes}m"
+}
+
+internal fun buildActivityCentreItems(
+    habits: List<HabitRecord>,
+    habitLogs: List<HabitLog>,
+    sleepSessions: List<SleepSession>,
+    activitySessions: List<ActivitySession>,
+    calorieEntries: List<WellnessEntry>,
+    weightEntries: List<WellnessEntry>,
+    now: Long = System.currentTimeMillis()
+): List<ActivityCentreItem> {
+    val habitsById = habits.associateBy { it.id }
+    return buildList {
+        habitLogs.forEach { log ->
+            val habit = habitsById[log.habitId]
+            val unit = habit?.unit?.takeIf { it.isNotBlank() } ?: "progress"
+            add(
+                ActivityCentreItem(
+                    id = "habit-log:${log.id}",
+                    category = ActivityCentreCategory.HABITS,
+                    title = habit?.title ?: "Habit progress",
+                    detail = "${log.amount} ${unit} · ${log.date}",
+                    timestamp = log.loggedAt,
+                    state = if (habit?.archived == true) "Archived" else "Saved",
+                    habit = habit
+                )
+            )
+        }
+        sleepSessions.forEach { session ->
+            val duration = SleepTracking.durationMinutes(session, now) * 60_000L
+            add(
+                ActivityCentreItem(
+                    id = "sleep:${session.id}",
+                    category = ActivityCentreCategory.SLEEP,
+                    title = if (session.kind == SleepKind.NIGHT_SLEEP) "Night sleep" else "Nap / rest",
+                    detail = "${durationLabel(duration)} · ${SleepTracking.sessionDate(session)}",
+                    timestamp = session.startAt,
+                    state = if (session.endAt == null) "Active" else "Completed"
+                )
+            )
+        }
+        activitySessions.forEach { session ->
+            val habit = habitsById[session.habitId]
+            val note = session.note.trim().takeIf { it.isNotEmpty() }
+            add(
+                ActivityCentreItem(
+                    id = "timed:${session.id}",
+                    category = ActivityCentreCategory.TIMED_ACTIVITY,
+                    title = habit?.title ?: session.type.ifBlank { "Timed activity" },
+                    detail = buildString {
+                        append(session.type)
+                        append(" · ")
+                        append(durationLabel(session.durationMillis(now)))
+                        if (note != null) {
+                            append(" · ")
+                            append(note)
+                        }
+                    },
+                    timestamp = session.startAt,
+                    state = if (session.endAt == null) "Active" else "Completed",
+                    habit = habit
+                )
+            )
+        }
+        calorieEntries.filter { it.metric == WellnessMetric.CALORIE_INTAKE }.forEach { entry ->
+            val note = entry.note.trim().takeIf { it.isNotEmpty() }
+            add(
+                ActivityCentreItem(
+                    id = "calories:${entry.id}",
+                    category = ActivityCentreCategory.CALORIES,
+                    title = "Calories",
+                    detail = "${"%.0f".format(Locale.US, entry.value)} ${entry.unit}" +
+                        if (note == null) "" else " · $note",
+                    timestamp = entry.loggedAt,
+                    state = "Saved"
+                )
+            )
+        }
+        weightEntries.filter { it.metric == WellnessMetric.BODY_WEIGHT }.forEach { entry ->
+            val note = entry.note.trim().takeIf { it.isNotEmpty() }
+            add(
+                ActivityCentreItem(
+                    id = "weight:${entry.id}",
+                    category = ActivityCentreCategory.BODY_WEIGHT,
+                    title = "Body weight",
+                    detail = "${"%.1f".format(Locale.US, entry.value)} ${entry.unit} · ${entry.date}" +
+                        if (note == null) "" else " · $note",
+                    timestamp = entry.loggedAt,
+                    state = "Saved"
+                )
+            )
+        }
+    }.sortedWith(compareByDescending<ActivityCentreItem> { it.timestamp }.thenBy { it.id })
+}
+
+internal fun filterActivityCentreItems(
+    records: List<ActivityCentreItem>,
+    category: ActivityCentreCategory,
+    query: String
+): List<ActivityCentreItem> {
+    val normalized = query.trim().lowercase()
+    return records.asSequence()
+        .filter { category == ActivityCentreCategory.ALL || it.category == category }
+        .filter {
+            normalized.isBlank() ||
+                it.title.lowercase().contains(normalized) ||
+                it.detail.lowercase().contains(normalized) ||
+                it.state.lowercase().contains(normalized)
+        }
+        .sortedWith(compareByDescending<ActivityCentreItem> { it.timestamp }.thenBy { it.id })
+        .toList()
+}
+
+@Composable
+fun ActivityCentreScreen(
+    records: List<ActivityCentreItem>,
+    onOpenHabit: (HabitRecord) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var categoryName by rememberSaveable { mutableStateOf(ActivityCentreCategory.ALL.name) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val category = ActivityCentreCategory.entries.firstOrNull { it.name == categoryName }
+        ?: ActivityCentreCategory.ALL
+    val visible = remember(records, category, query) {
+        filterActivityCentreItems(records, category, query)
+    }
+
+    Column(modifier = modifier) {
+        Text("Recent activity", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "${visible.size} shown · ${records.size} loaded · newest first",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(9.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ActivityCentreCategory.entries.forEach { option ->
+                FilterChip(
+                    selected = category == option,
+                    onClick = { categoryName = option.name },
+                    label = { Text(option.label) }
+                )
+            }
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Search activity") }
+        )
+        Spacer(Modifier.height(8.dp))
+        if (visible.isEmpty()) {
+            Text(
+                if (records.isEmpty()) "Your saved activity will appear here."
+                else "No activity matches this search or filter.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 18.dp)
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(visible, key = { it.id }) { item ->
+                    val cardModifier = if (item.habit != null) {
+                        Modifier.fillMaxWidth().clickable { onOpenHabit(item.habit) }
+                    } else {
+                        Modifier.fillMaxWidth()
+                    }
+                    Card(
+                        modifier = cardModifier,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
+                        Column(Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    item.title,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    item.state,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (item.state == "Active") MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(Modifier.height(3.dp))
+                            Text(item.detail, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                Instant.ofEpochMilli(item.timestamp).atZone(ZoneId.systemDefault())
+                                    .format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm")),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

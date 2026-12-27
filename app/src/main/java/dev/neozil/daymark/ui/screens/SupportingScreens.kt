@@ -308,8 +308,11 @@ private fun HabitLibraryRow(
 fun CalendarScreen(
     habits: List<HabitRecord>,
     history: List<HabitDaySummary>,
+    activityRecords: List<ActivityCentreItem> = emptyList(),
+    onOpenHabit: (HabitRecord) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var showActivityCentre by rememberSaveable { mutableStateOf(false) }
     var month by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     val summaries = remember(history) { history.associateBy { it.date } }
@@ -320,6 +323,26 @@ fun CalendarScreen(
         Text("Your history", style = MaterialTheme.typography.headlineLarge)
         Text("Every logged step, saved by date", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(DaymarkSpacing.section))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !showActivityCentre,
+                onClick = { showActivityCentre = false },
+                label = { Text("Calendar") }
+            )
+            FilterChip(
+                selected = showActivityCentre,
+                onClick = { showActivityCentre = true },
+                label = { Text("Activity Centre") }
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        if (showActivityCentre) {
+            ActivityCentreScreen(
+                records = activityRecords,
+                onOpenHabit = onOpenHabit,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             shape = MaterialTheme.shapes.large,
@@ -433,6 +456,7 @@ fun CalendarScreen(
                     }
                 }
             }
+        }
         }
     }
 }

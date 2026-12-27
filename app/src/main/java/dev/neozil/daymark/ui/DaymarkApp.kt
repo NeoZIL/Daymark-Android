@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.neozil.daymark.core.AmountUnits
 import dev.neozil.daymark.core.HabitDaySummary
+import dev.neozil.daymark.core.HabitLog
 import dev.neozil.daymark.core.HabitKind
 import dev.neozil.daymark.core.HabitRecord
 import dev.neozil.daymark.core.TrackingMode
@@ -117,6 +118,8 @@ import dev.neozil.daymark.data.LegacyRestoreManager
 import dev.neozil.daymark.data.room.DaymarkDatabaseProvider
 import dev.neozil.daymark.data.room.LegacyImportSummary
 import dev.neozil.daymark.data.room.LegacyRoomImporter
+import dev.neozil.daymark.ui.screens.ActivityCentreItem
+import dev.neozil.daymark.ui.screens.buildActivityCentreItems
 import dev.neozil.daymark.ui.screens.CalendarScreen
 import dev.neozil.daymark.ui.screens.HabitsScreen
 import dev.neozil.daymark.ui.screens.HabitDetailScreen
@@ -276,6 +279,11 @@ private fun DaymarkApp(
     var archivedHabits by remember { mutableStateOf<List<HabitRecord>>(emptyList()) }
     var todayTotals by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var history by remember { mutableStateOf<List<HabitDaySummary>>(emptyList()) }
+    var activityCentreHabitLogs by remember { mutableStateOf<List<HabitLog>>(emptyList()) }
+    var activityCentreSleepSessions by remember { mutableStateOf<List<SleepSession>>(emptyList()) }
+    var activityCentreActivitySessions by remember { mutableStateOf<List<ActivitySession>>(emptyList()) }
+    var activityCentreCalories by remember { mutableStateOf<List<WellnessEntry>>(emptyList()) }
+    var activityCentreWeights by remember { mutableStateOf<List<WellnessEntry>>(emptyList()) }
     var sleepSessions by remember { mutableStateOf<List<SleepSession>>(emptyList()) }
     var activitySessions by remember { mutableStateOf<List<ActivitySession>>(emptyList()) }
     var calorieEntries by remember { mutableStateOf<List<WellnessEntry>>(emptyList()) }
@@ -311,6 +319,13 @@ private fun DaymarkApp(
         history = withContext(Dispatchers.IO) {
             store.getHistory(today.minusYears(10).toString(), today.toString())
         }
+        activityCentreHabitLogs = withContext(Dispatchers.IO) {
+            store.getLogsForRange(today.minusYears(10).toString(), todayKey)
+        }
+        activityCentreSleepSessions = withContext(Dispatchers.IO) { sleepStore.getSessions(limit = 2000) }
+        activityCentreActivitySessions = withContext(Dispatchers.IO) { activitySessionStore.getSessions(limit = 2000) }
+        activityCentreCalories = withContext(Dispatchers.IO) { wellnessStore.getEntries(WellnessMetric.CALORIE_INTAKE) }
+        activityCentreWeights = withContext(Dispatchers.IO) { wellnessStore.getEntries(WellnessMetric.BODY_WEIGHT) }
         sleepSessions = withContext(Dispatchers.IO) { sleepStore.getSessions() }
         activitySessions = withContext(Dispatchers.IO) { activitySessionStore.getSessions() }
         calorieEntries = withContext(Dispatchers.IO) { wellnessStore.getEntries(WellnessMetric.CALORIE_INTAKE, today.minusDays(30).toString(), todayKey) }
@@ -556,6 +571,26 @@ private fun DaymarkApp(
     val onDeleteSleepSession: (SleepSession) -> Unit = { session ->
         sleepDeleteCandidate = session
     }
+    val activityCentreItems = remember(
+        habits,
+        archivedHabits,
+        activityCentreHabitLogs,
+        activityCentreSleepSessions,
+        activityCentreActivitySessions,
+        activityCentreCalories,
+        activityCentreWeights,
+        currentTimeMillis
+    ) {
+        buildActivityCentreItems(
+            habits = habits + archivedHabits,
+            habitLogs = activityCentreHabitLogs,
+            sleepSessions = activityCentreSleepSessions,
+            activitySessions = activityCentreActivitySessions,
+            calorieEntries = activityCentreCalories,
+            weightEntries = activityCentreWeights,
+            now = currentTimeMillis
+        )
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -741,7 +776,13 @@ private fun DaymarkApp(
                 onOpenHabit = openHabit,
                 modifier = pageModifier
             )
-            Destination.CALENDAR -> CalendarScreen(habits = habits, history = history, modifier = pageModifier)
+            Destination.CALENDAR -> CalendarScreen(
+                habits = habits,
+                history = history,
+                activityRecords = activityCentreItems,
+                onOpenHabit = openHabit,
+                modifier = pageModifier
+            )
             Destination.INSIGHTS -> InsightsScreen(
                 habits = habits, history = history, todayTotals = todayTotals,
                 calorieEntries = calorieEntries, weightEntries = weightEntries,
