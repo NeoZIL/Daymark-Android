@@ -6,9 +6,12 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import org.json.JSONObject
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -50,6 +53,7 @@ object LegacyRestoreManager {
     private const val FORMAT_VERSION = 1
     private const val PREFERENCES_ENTRY = "preferences/daymark_preferences.json"
     private const val MAX_ARCHIVE_BYTES = 512L * 1024L * 1024L
+    private const val MAX_MANIFEST_BYTES = 1L * 1024L * 1024L
     private const val MAX_DATABASE_BYTES = 256L * 1024L * 1024L
     private const val ROLLBACK_DIRECTORY = "daymark_restore_rollback"
     private const val ROLLBACK_ARCHIVE = "previous.daymarkbackup"
@@ -186,7 +190,11 @@ object LegacyRestoreManager {
             val archive = File(directory, "selected.daymarkbackup")
             val input = context.contentResolver.openInputStream(source)
                 ?: throw IOException("The selected backup file cannot be opened.")
-            input.use { stream -> FileOutputStream(archive).use { output -> stream.copyTo(output) } }
+            input.use { stream ->
+                FileOutputStream(archive).use { output ->
+                    copyBounded(stream, output, MAX_ARCHIVE_BYTES, "Selected backup archive")
+                }
+            }
             if (archive.length() <= 0L || archive.length() > MAX_ARCHIVE_BYTES) {
                 throw IOException("The selected backup is empty or larger than the supported 512 MB limit.")
             }
@@ -210,6 +218,32 @@ object LegacyRestoreManager {
         }
     }
 
+    /**
+     * Copies an untrusted stream without writing more than [maxBytes].
+     * ZIP entry sizes are checked separately and are never trusted as the only limit.
+     */
+    internal fun copyBounded(
+        input: InputStream,
+        output: OutputStream,
+        maxBytes: Long,
+        sourceLabel: String
+    ): Long {
+        require(maxBytes >= 0L) { "The copy limit cannot be negative." }
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var copied = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (read == 0) continue
+            if (copied > maxBytes - read.toLong()) {
+                throw IOException("$sourceLabel exceeds the supported size limit.")
+            }
+            output.write(buffer, 0, read)
+            copied += read
+        }
+        return copied
+    }
+
     private fun validateAndExtract(context: Context, directory: File, archive: File): StagedBackup {
         if (!archive.isFile || archive.length() <= 0L || archive.length() > MAX_ARCHIVE_BYTES) {
             throw IOException("Backup archive size is invalid.")
@@ -218,9 +252,19 @@ object LegacyRestoreManager {
         ZipFile(archive).use { zip ->
             val manifestEntry = zip.getEntry("manifest.json")
                 ?: throw IOException("Backup manifest is missing.")
-            val manifest = JSONObject(
-                zip.getInputStream(manifestEntry).bufferedReader().use { it.readText() }
-            )
+            if (manifestEntry.size <= 0L || manifestEntry.size > MAX_MANIFEST_BYTES) {
+                throw IOException("Backup manifest is empty or exceeds the supported 1 MB limit.")
+            }
+            val manifestText = zip.getInputStream(manifestEntry).use { input ->
+                ByteArrayOutputStream().use { output ->
+                    val copied = copyBounded(input, output, MAX_MANIFEST_BYTES, "Backup manifest")
+                    if (copied != manifestEntry.size) {
+                        throw IOException("Backup manifest size does not match its ZIP entry.")
+                    }
+                    String(output.toByteArray(), Charsets.UTF_8)
+                }
+            }
+            val manifest = JSONObject(manifestText)
             if (manifest.optString("format") != FORMAT_ID ||
                 manifest.optInt("formatVersion") != FORMAT_VERSION
             ) throw IOException("This Daymark backup format is not supported.")
@@ -257,8 +301,13 @@ object LegacyRestoreManager {
                 PREFERENCES_ENTRY + "manifest.json"
             val actualPaths = linkedSetOf<String>()
             val entries = zip.entries()
+            var entryCount = 0
             while (entries.hasMoreElements()) {
                 val entry = entries.nextElement()
+                entryCount += 1
+                if (entryCount > expectedPaths.size) {
+                    throw IOException("Backup contains too many ZIP entries.")
+                }
                 if (entry.isDirectory || !actualPaths.add(entry.name)) {
                     throw IOException("Backup contains a directory entry or duplicate ZIP path.")
                 }
@@ -280,8 +329,13 @@ object LegacyRestoreManager {
                     throw IOException("Backup database $name has a size mismatch.")
                 }
                 val stagedDatabase = File(directory, name)
-                zip.getInputStream(zipEntry).use { input ->
-                    FileOutputStream(stagedDatabase).use { output -> input.copyTo(output) }
+                val copiedDatabaseBytes = zip.getInputStream(zipEntry).use { input ->
+                    FileOutputStream(stagedDatabase).use { output ->
+                        copyBounded(input, output, expectedBytes, "Backup database $name")
+                    }
+                }
+                if (copiedDatabaseBytes != expectedBytes) {
+                    throw IOException("Backup database $name is truncated.")
                 }
                 val expectedHash = metadata.optString("sha256")
                 if (expectedHash.isBlank() ||
@@ -321,8 +375,13 @@ object LegacyRestoreManager {
                 preferenceEntry.size != preferenceBytes
             ) throw IOException("Backup preferences have an invalid size.")
             val preferenceFile = File(directory, "preferences.json")
-            zip.getInputStream(preferenceEntry).use { input ->
-                FileOutputStream(preferenceFile).use { output -> input.copyTo(output) }
+            val copiedPreferenceBytes = zip.getInputStream(preferenceEntry).use { input ->
+                FileOutputStream(preferenceFile).use { output ->
+                    copyBounded(input, output, preferenceBytes, "Backup preferences")
+                }
+            }
+            if (copiedPreferenceBytes != preferenceBytes) {
+                throw IOException("Backup preferences are truncated.")
             }
             if (!sha256(preferenceFile).equals(preferencesMetadata.optString("sha256"), ignoreCase = true)) {
                 throw IOException("Backup preferences checksum validation failed.")
