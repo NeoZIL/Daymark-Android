@@ -108,6 +108,7 @@ import dev.neozil.daymark.core.Appreciation
 import dev.neozil.daymark.core.AppreciationLibrary
 import dev.neozil.daymark.data.ActivitySession
 import dev.neozil.daymark.data.ActivitySessionStore
+import dev.neozil.daymark.data.ActivitySessionProgressReconciler
 import dev.neozil.daymark.data.WellnessStore
 import dev.neozil.daymark.data.WellnessEntry
 import dev.neozil.daymark.data.WellnessMetric
@@ -289,6 +290,9 @@ private fun DaymarkApp(
     val scope = rememberCoroutineScope()
     val dataMutex = remember { Mutex() }
     val snackbarHostState = remember { SnackbarHostState() }
+    val activityProgressReconciler = remember(activitySessionStore, store) {
+        ActivitySessionProgressReconciler(activitySessionStore, store)
+    }
     val today = LocalDate.now()
     val todayKey = today.toString()
     var destinationName by rememberSaveable { mutableStateOf(Destination.TODAY.name) }
@@ -329,6 +333,15 @@ private fun DaymarkApp(
     var customHabit by remember { mutableStateOf<HabitRecord?>(null) }
 
     suspend fun refreshAll() {
+        val reconciliation = withContext(Dispatchers.IO) {
+            activityProgressReconciler.reconcilePending()
+        }
+        if (reconciliation.failedCount > 0) {
+            android.util.Log.w(
+                "Daymark",
+                "${reconciliation.failedCount} timed-session progress handoff(s) remain pending and will be retried."
+            )
+        }
         val activeAndArchived = withContext(Dispatchers.IO) {
             val all = store.getHabits(includeArchived = true)
             all.filterNot { it.archived } to all.filter { it.archived }
@@ -595,13 +608,9 @@ private fun DaymarkApp(
     val onStopActivitySession: (String) -> Unit = { id ->
         refreshAfter {
             withContext(Dispatchers.IO) {
-                val active = activitySessionStore.getSessions(id).firstOrNull { it.endAt == null }
-                val finishedAt = System.currentTimeMillis()
-                val finished = activitySessionStore.finishSession(id, finishedAt)
-                if (finished && active != null) {
-                    val minutes = ((finishedAt - active.startAt) / 60_000L).toInt()
-                    if (minutes > 0) store.addLog(id, LocalDate.now().toString(), minutes)
-                }
+                // Completion and pending marker commit together. refreshAll()
+                // reconciles it; app launch retries if Android interrupts refresh.
+                activitySessionStore.finishSession(id, System.currentTimeMillis())
             }
         }
     }

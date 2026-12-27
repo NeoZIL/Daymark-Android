@@ -52,11 +52,13 @@ class HabitStore(
                 log_date TEXT NOT NULL,
                 amount INTEGER NOT NULL,
                 logged_at INTEGER NOT NULL,
+                source_session_id TEXT,
                 FOREIGN KEY(habit_id) REFERENCES habits(id) ON DELETE CASCADE
             )""".trimIndent()
         )
         db.execSQL("CREATE INDEX index_habit_logs_date ON habit_logs(log_date)")
         db.execSQL("CREATE INDEX index_habit_logs_habit_date ON habit_logs(habit_id, log_date)")
+        db.execSQL("CREATE UNIQUE INDEX index_habit_logs_source_session ON habit_logs(source_session_id) WHERE source_session_id IS NOT NULL")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -77,6 +79,10 @@ class HabitStore(
         if (oldVersion < 4) {
             db.execSQL("ALTER TABLE habits ADD COLUMN widget_rows INTEGER NOT NULL DEFAULT 1")
             db.execSQL("ALTER TABLE habits ADD COLUMN widget_columns INTEGER NOT NULL DEFAULT 1")
+        }
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE habit_logs ADD COLUMN source_session_id TEXT")
+            db.execSQL("CREATE UNIQUE INDEX index_habit_logs_source_session ON habit_logs(source_session_id) WHERE source_session_id IS NOT NULL")
         }
     }
 
@@ -202,6 +208,51 @@ class HabitStore(
             put("logged_at", System.currentTimeMillis())
         }
         return writableDatabase.insertOrThrow("habit_logs", null, values)
+    }
+
+    /**
+     * Idempotently persist the progress contribution for a timed session.
+     * The stable session ID is a unique source key across retries and restarts.
+     */
+    fun upsertActivitySessionLog(
+        sourceSessionId: String,
+        habitId: String,
+        date: String,
+        amount: Int,
+        loggedAt: Long
+    ): Long {
+        require(sourceSessionId.isNotBlank()) { "A source session ID is required." }
+        require(habitId.isNotBlank()) { "A habit ID is required." }
+        require(amount > 0) { "Progress amount must be positive." }
+        java.time.LocalDate.parse(date)
+
+        val values = ContentValues().apply {
+            put("habit_id", habitId)
+            put("log_date", date)
+            put("amount", amount)
+            put("logged_at", loggedAt)
+            put("source_session_id", sourceSessionId)
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        return try {
+            val existingId = db.query(
+                "habit_logs", arrayOf("id"), "source_session_id = ?",
+                arrayOf(sourceSessionId), null, null, null, "1"
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+
+            val savedId = if (existingId == null) {
+                db.insertOrThrow("habit_logs", null, values)
+            } else {
+                val updated = db.update("habit_logs", values, "id = ?", arrayOf(existingId.toString()))
+                check(updated == 1) { "The linked activity progress row could not be updated." }
+                existingId
+            }
+            db.setTransactionSuccessful()
+            savedId
+        } finally {
+            db.endTransaction()
+        }
     }
 
     /** Delete exactly one saved progress row; never infer a target from recency. */
@@ -331,6 +382,6 @@ class HabitStore(
 
     companion object {
         private const val DATABASE_NAME = "daymark.db"
-        private const val DATABASE_VERSION = 4
+        private const val DATABASE_VERSION = 5
     }
 }
