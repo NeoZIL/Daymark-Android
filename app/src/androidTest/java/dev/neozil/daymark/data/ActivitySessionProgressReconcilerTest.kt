@@ -73,7 +73,7 @@ class ActivitySessionProgressReconcilerTest {
         val habitStore = newHabitStore()
         val start = 1_800_000_000_000L
         val end = start + 95L * 60_000L
-        lateinit var originalLogId: Long
+        var originalLogId = -1L
         try {
             assertNotNull(activityStore.startSession("reading", "Reading", start))
             assertTrue(activityStore.finishSession("reading", end, "2026-12-27"))
@@ -96,6 +96,7 @@ class ActivitySessionProgressReconcilerTest {
             assertEquals(1, report.syncedCount)
             assertEquals(0, report.failedCount)
             assertEquals(1, logs.size)
+            assertTrue(originalLogId > 0L)
             assertEquals(originalLogId, logs.single().id)
             assertEquals(95, logs.single().amount)
             assertTrue(reopenedActivity.getPendingProgress().isEmpty())
