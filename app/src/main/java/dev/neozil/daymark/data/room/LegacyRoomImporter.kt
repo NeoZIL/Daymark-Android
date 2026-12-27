@@ -538,7 +538,6 @@ class LegacyRoomImporter(
 
         val activityDb = openReadOnly(app.getDatabasePath(databaseNames[2]))
         val activity = activityDb.use { db ->
-            versions[databaseNames[2]] = requireSupportedVersion(db, databaseNames[2], 1..1)
             versions[databaseNames[2]] = requireSupportedVersion(db, databaseNames[2], 1..2)
             if (db.version >= 2) {
                 val pendingCount = db.rawQuery(
