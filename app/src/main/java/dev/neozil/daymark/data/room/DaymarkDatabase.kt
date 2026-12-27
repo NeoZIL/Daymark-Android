@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * Canonical structured-data schema planned for the safe 0.4.2 migration.
@@ -25,7 +27,7 @@ import androidx.room.RoomDatabase
         RoomMigrationIssueEntity::class,
         RoomAppPreferenceEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class DaymarkDatabase : RoomDatabase() {
@@ -57,7 +59,8 @@ object DaymarkDatabaseProvider {
                 context.applicationContext,
                 DaymarkDatabase::class.java,
                 DATABASE_NAME
-            ).setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            ).addMigrations(DaymarkDatabaseMigrations.MIGRATION_1_2)
+                .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                 .build()
                 .also { instance = it }
         }
@@ -68,4 +71,22 @@ object DaymarkDatabaseProvider {
             DaymarkDatabase::class.java
         ).allowMainThreadQueries()
             .build()
+}
+
+
+/**
+ * Additive shadow-store upgrade. Existing rows remain included by default, and
+ * historical activity sessions remain unlinked unless a new completion records
+ * its exact habit-log contribution.
+ */
+object DaymarkDatabaseMigrations {
+    val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("ALTER TABLE habit_logs ADD COLUMN included INTEGER NOT NULL DEFAULT 1")
+            database.execSQL("ALTER TABLE sleep_sessions ADD COLUMN included INTEGER NOT NULL DEFAULT 1")
+            database.execSQL("ALTER TABLE activity_sessions ADD COLUMN habit_log_id INTEGER")
+            database.execSQL("ALTER TABLE activity_sessions ADD COLUMN included INTEGER NOT NULL DEFAULT 1")
+            database.execSQL("ALTER TABLE wellness_entries ADD COLUMN included INTEGER NOT NULL DEFAULT 1")
+        }
+    }
 }
