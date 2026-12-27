@@ -1528,8 +1528,6 @@ private fun SleepSettingsSection(
     var wakeTime by remember(wakeTimeGoal) { mutableStateOf(wakeTimeGoal) }
     var include by remember(includeInDailyGoal) { mutableStateOf(includeInDailyGoal) }
     val compact = compactCard
-    var validationError by remember { mutableStateOf<String?>(null) }
-    val timePattern = Regex("(?:[01]\\d|2[0-3]):[0-5]\\d")
 
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -1548,16 +1546,6 @@ private fun SleepSettingsSection(
                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             Slider(value = napGoal, onValueChange = { napGoal = ((it / 5f).toInt() * 5).toFloat() },
                 valueRange = 0f..240f, steps = 47)
-            OutlinedTextField(
-                value = bedtime,
-                onValueChange = { bedtime = it.filter { c -> c.isDigit() || c == ':' }.take(5); validationError = null },
-                modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Bedtime target · HH:mm") }
-            )
-            OutlinedTextField(
-                value = wakeTime,
-                onValueChange = { wakeTime = it.filter { c -> c.isDigit() || c == ':' }.take(5); validationError = null },
-                modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Wake-up target · HH:mm") }
-            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Include sleep in daily goal", style = MaterialTheme.typography.titleSmall)
@@ -1631,25 +1619,18 @@ private fun SleepSettingsSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            validationError?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
             Button(
                 onClick = {
-                    val validBedtime = bedtime.isBlank() || timePattern.matches(bedtime)
-                    val validWake = wakeTime.isBlank() || timePattern.matches(wakeTime)
-                    if (!validBedtime || !validWake) {
-                        validationError = "Enter times in 24-hour HH:mm format, for example 22:30."
-                    } else {
-                        onSave(
-                            goal.toInt(),
-                            napGoal.toInt(),
-                            bedtime.trim(),
-                            wakeTime.trim(),
-                            include && (goal.toInt() > 0 || napGoal.toInt() > 0),
-                            compact
-                        )
-                    }
+                    // Keep previously saved legacy time targets unchanged; only the two
+                    // editable controls were removed from this section.
+                    onSave(
+                        goal.toInt(),
+                        napGoal.toInt(),
+                        bedtime.trim(),
+                        wakeTime.trim(),
+                        include && (goal.toInt() > 0 || napGoal.toInt() > 0),
+                        compact
+                    )
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Save settings") }
