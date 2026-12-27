@@ -86,7 +86,8 @@ data class RoomSleepSessionEntity(
     indices = [
         Index(value = ["habit_id", "start_at"]),
         // One active timer per habit. NULL markers on completed sessions do not collide.
-        Index(value = ["habit_id", "active_marker"], unique = true)
+        Index(value = ["habit_id", "active_marker"], unique = true),
+        Index(value = ["habit_log_id"], unique = true)
     ]
 )
 data class RoomActivitySessionEntity(
