@@ -19,8 +19,10 @@ data class WellnessEntry(
 )
 
 /** Offline-first manual calorie and body-measurement log. No external nutrition service is required. */
-class WellnessStore(context: Context) :
-    SQLiteOpenHelper(context, "daymark_wellness.db", null, 1) {
+class WellnessStore(
+    context: Context,
+    databaseName: String = "daymark_wellness.db"
+) : SQLiteOpenHelper(context, databaseName, null, 1) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE wellness_entries (

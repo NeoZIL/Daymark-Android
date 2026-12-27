@@ -160,6 +160,25 @@ private data class ProgressUndoCandidate(
     val amount: Int
 )
 
+private enum class SavedRecordUndoType { SLEEP_SESSION, WELLNESS_ENTRY }
+
+private data class SavedRecordUndoCandidate(
+    val type: SavedRecordUndoType,
+    val recordId: Long,
+    val summary: String
+)
+
+private data class RecordSaveReceipt(
+    val committed: Boolean,
+    val undoCandidate: SavedRecordUndoCandidate? = null
+)
+
+private data class RecordSaveOutcome(
+    val committed: Boolean,
+    val undoCandidate: SavedRecordUndoCandidate?,
+    val refreshFailed: Boolean
+)
+
 private fun themeAppearanceFromPreferences(preferences: android.content.SharedPreferences): ThemeAppearance =
     ThemeAppearance(
         presetId = preferences.getString("theme_preset", "daymark") ?: "daymark",
@@ -305,6 +324,7 @@ private fun DaymarkApp(
     var editingHabit by remember { mutableStateOf<HabitRecord?>(null) }
     var deleteCandidate by remember { mutableStateOf<HabitRecord?>(null) }
     var progressUndoCandidate by remember { mutableStateOf<ProgressUndoCandidate?>(null) }
+    var savedRecordUndoCandidate by remember { mutableStateOf<SavedRecordUndoCandidate?>(null) }
     var sleepDeleteCandidate by remember { mutableStateOf<SleepSession?>(null) }
     var customHabit by remember { mutableStateOf<HabitRecord?>(null) }
 
@@ -330,6 +350,75 @@ private fun DaymarkApp(
         activitySessions = withContext(Dispatchers.IO) { activitySessionStore.getSessions() }
         calorieEntries = withContext(Dispatchers.IO) { wellnessStore.getEntries(WellnessMetric.CALORIE_INTAKE, today.minusDays(30).toString(), todayKey) }
         weightEntries = withContext(Dispatchers.IO) { wellnessStore.getEntries(WellnessMetric.BODY_WEIGHT, today.minusDays(365).toString(), todayKey) }
+    }
+
+    suspend fun persistRecord(
+        save: suspend () -> RecordSaveReceipt
+    ): RecordSaveOutcome {
+        var committed = false
+        var candidate: SavedRecordUndoCandidate? = null
+        var refreshFailed = false
+        var saveFailed = false
+        try {
+            dataMutex.withLock {
+                val receipt = save()
+                committed = receipt.committed
+                candidate = receipt.undoCandidate
+                if (committed) {
+                    try {
+                        refreshAll()
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        refreshFailed = true
+                    }
+                }
+            }
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            if (committed) refreshFailed = true else saveFailed = true
+        }
+
+        if (committed) {
+            // Every newer successful mutation replaces an older pending Undo action.
+            progressUndoCandidate = null
+            savedRecordUndoCandidate = null
+            snackbarHostState.currentSnackbarData?.dismiss()
+        } else if (saveFailed) {
+            snackbarHostState.showSnackbar(
+                message = "Daymark couldn't save that entry. No Undo action was created.",
+                withDismissAction = true
+            )
+        }
+        return RecordSaveOutcome(committed, candidate, refreshFailed)
+    }
+
+    suspend fun offerSavedRecordUndo(outcome: RecordSaveOutcome) {
+        if (!outcome.committed) return
+        val candidate = outcome.undoCandidate
+        if (candidate == null) {
+            if (outcome.refreshFailed) {
+                snackbarHostState.showSnackbar(
+                    message = "Saved, but Daymark couldn't refresh the screen. Reopen the app before retrying.",
+                    withDismissAction = true
+                )
+            }
+            return
+        }
+        val result = withTimeoutOrNull(8_000L) {
+            snackbarHostState.showSnackbar(
+                message = if (outcome.refreshFailed) {
+                    "${candidate.summary} · refresh failed"
+                } else {
+                    candidate.summary
+                },
+                actionLabel = "Undo",
+                withDismissAction = true,
+                duration = SnackbarDuration.Indefinite
+            )
+        }
+        if (result == SnackbarResult.ActionPerformed) {
+            savedRecordUndoCandidate = candidate
+        }
     }
 
     LaunchedEffect(store, todayKey) { dataMutex.withLock { refreshAll() } }
@@ -423,8 +512,9 @@ private fun DaymarkApp(
             }
         }
     }
-    BackHandler(enabled = current != Destination.TODAY || showCreateDialog || editingHabit != null || deleteCandidate != null || progressUndoCandidate != null || customHabit != null || sleepDeleteCandidate != null) {
+    BackHandler(enabled = current != Destination.TODAY || showCreateDialog || editingHabit != null || deleteCandidate != null || progressUndoCandidate != null || savedRecordUndoCandidate != null || customHabit != null || sleepDeleteCandidate != null) {
         when {
+            savedRecordUndoCandidate != null -> savedRecordUndoCandidate = null
             progressUndoCandidate != null -> progressUndoCandidate = null
             sleepDeleteCandidate != null -> sleepDeleteCandidate = null
             deleteCandidate != null -> deleteCandidate = null
@@ -479,6 +569,7 @@ private fun DaymarkApp(
             val savedId = insertedLogId ?: return@launch
             // A new successful save replaces the previous Undo window and any older confirmation.
             progressUndoCandidate = null
+            savedRecordUndoCandidate = null
             snackbarHostState.currentSnackbarData?.dismiss()
             val result = withTimeoutOrNull(8_000L) {
                 snackbarHostState.showSnackbar(
@@ -557,15 +648,27 @@ private fun DaymarkApp(
     val onAddSleepSession: (Long, Long, SleepKind, (Boolean) -> Unit) -> Unit =
         { startAt, endAt, kind, onResult ->
             scope.launch {
-                dataMutex.withLock {
-                    val saved = runCatching {
-                        withContext(Dispatchers.IO) {
-                            sleepStore.addCompletedSession(startAt, endAt, kind)
-                        }
-                    }.getOrNull()
-                    if (saved != null) runCatching { refreshAll() }
-                    onResult(saved != null)
+                val outcome = persistRecord {
+                    val insertedId = withContext(Dispatchers.IO) {
+                        sleepStore.addCompletedSession(startAt, endAt, kind)
+                    }
+                    if (insertedId == null) {
+                        RecordSaveReceipt(committed = false)
+                    } else {
+                        val minutes = (endAt - startAt).coerceAtLeast(0L) / 60_000L
+                        val typeLabel = if (kind == SleepKind.NIGHT_SLEEP) "Night sleep" else "Nap / rest"
+                        RecordSaveReceipt(
+                            committed = true,
+                            undoCandidate = SavedRecordUndoCandidate(
+                                type = SavedRecordUndoType.SLEEP_SESSION,
+                                recordId = insertedId,
+                                summary = "$typeLabel · $minutes min saved"
+                            )
+                        )
+                    }
                 }
+                onResult(outcome.committed)
+                offerSavedRecordUndo(outcome)
             }
         }
     val onDeleteSleepSession: (SleepSession) -> Unit = { session ->
@@ -808,22 +911,51 @@ private fun DaymarkApp(
                     preferences.edit().putInt("weight_range_days", weightRangeDays).apply()
                 },
                 onAddCalories = { amount, note ->
-                    refreshAfter { withContext(Dispatchers.IO) { wellnessStore.addCalories(LocalDate.now(), amount, note) } }
+                    scope.launch {
+                        val outcome = persistRecord {
+                            val insertedId = withContext(Dispatchers.IO) {
+                                wellnessStore.addCalories(LocalDate.now(), amount, note)
+                            }
+                            RecordSaveReceipt(
+                                committed = true,
+                                undoCandidate = SavedRecordUndoCandidate(
+                                    type = SavedRecordUndoType.WELLNESS_ENTRY,
+                                    recordId = insertedId,
+                                    summary = "${amount.roundToInt()} kcal saved"
+                                )
+                            )
+                        }
+                        offerSavedRecordUndo(outcome)
+                    }
                 },
                 onAddWeight = { amount, unit ->
-                    val date = LocalDate.now()
-                    refreshAfter {
-                        withContext(Dispatchers.IO) {
-                            // One measurement per calendar date. The selected history range never changes
-                            // the recording cadence or silently overwrites a prior week/month reading.
+                    scope.launch {
+                        val date = LocalDate.now()
+                        val outcome = persistRecord {
+                            // Updating today's existing measurement is not an inserted record,
+                            // so it does not offer Undo.
                             val existing = weightEntries.firstOrNull { it.date == date.toString() }
                             if (existing != null) {
-                                val updated = wellnessStore.updateEntry(existing.id, date.toString(), amount, unit)
+                                val updated = withContext(Dispatchers.IO) {
+                                    wellnessStore.updateEntry(existing.id, date.toString(), amount, unit)
+                                }
                                 check(updated) { "The saved weight could not be updated." }
+                                RecordSaveReceipt(committed = true)
                             } else {
-                                wellnessStore.addWeight(date, amount, unit)
+                                val insertedId = withContext(Dispatchers.IO) {
+                                    wellnessStore.addWeight(date, amount, unit)
+                                }
+                                RecordSaveReceipt(
+                                    committed = true,
+                                    undoCandidate = SavedRecordUndoCandidate(
+                                        type = SavedRecordUndoType.WELLNESS_ENTRY,
+                                        recordId = insertedId,
+                                        summary = "$amount $unit saved"
+                                    )
+                                )
                             }
                         }
+                        offerSavedRecordUndo(outcome)
                     }
                 },
                 modifier = pageModifier
@@ -1066,6 +1198,46 @@ private fun DaymarkApp(
             },
             dismissButton = {
                 TextButton(onClick = { progressUndoCandidate = null }) {
+                    Text("Keep entry")
+                }
+            }
+        )
+    }
+
+    savedRecordUndoCandidate?.let { candidate ->
+        AlertDialog(
+            onDismissRequest = { savedRecordUndoCandidate = null },
+            title = { Text("Undo this saved entry?") },
+            text = {
+                Text(
+                    "This permanently removes only the exact entry you just saved. " +
+                        "Other records and their calculations will remain unchanged."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    refreshAfter(
+                        afterCommit = { savedRecordUndoCandidate = null },
+                        change = {
+                            val deleted = withContext(Dispatchers.IO) {
+                                when (candidate.type) {
+                                    SavedRecordUndoType.SLEEP_SESSION ->
+                                        sleepStore.deleteSession(candidate.recordId)
+                                    SavedRecordUndoType.WELLNESS_ENTRY ->
+                                        wellnessStore.deleteEntry(candidate.recordId)
+                                }
+                            }
+                            check(deleted) {
+                                "That exact saved entry could not be found. No other record was removed."
+                            }
+                        }
+                    )
+                }) {
+                    Text("Undo entry", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { savedRecordUndoCandidate = null }) {
                     Text("Keep entry")
                 }
             }

@@ -695,7 +695,7 @@ If a test cannot be executed, say so and leave the item unverified. Never infer 
 | Exact repository/branch/commit baseline | Verified | Source branch HEAD recorded as 6f28eb4. |
 | Four live SQLite stores and preferences identified | Verified | Source inventory inspected. |
 | Room shadow database and importer identified | Verified | Structure inspected; not authoritative live storage. |
-| Existing backup export implementation | Implemented | Export/checksum path exists; user's current device backup still needs confirmation. |
+| Existing backup export implementation | Implemented | Export/checksum path exists. Verification caps external archive copy at 512 MB, manifest at 1 MB, each database entry at 256 MB and preference payload at 10 MB; duplicate paths, unexpected files and truncated entries are rejected. User's current device backup still needs confirmation. |
 | Restore UI and restore engine | Implemented | SAF selection, preview, validation, replace confirmation and rollback/recovery code exist; real-device restore verification remains pending. |
 | Existing timed-session timestamp persistence | Implemented | Active row and start timestamp exist; timer starts now serialize the active check and insert in one write transaction. Store-reopen persistence tests are added; real process-death/reboot verification remains pending. |
 | Atomic session completion + habit contribution | Implemented | RoomRecordLifecycle completes the session and linked progress row in one transaction; it is not yet connected to live legacy-backed tracking. |
@@ -704,7 +704,7 @@ If a test cannot be executed, say so and leave the item unverified. Never infer 
 | Include / Exclude persistence and calculations | Implemented | Room entities, DAOs and calculation queries support included state; existing rows default to included. Live integration remains pending. |
 | Record edit across all module types | Implemented | Typed Room edit paths cover habit progress, sleep, timed activity and wellness entries; live integration remains pending. |
 | Permanent per-record deletion across all modules | Implemented | Typed transactional deletion and linked-session cleanup exist in Room lifecycle; live integration remains pending. |
-| Exact-ID 8-second Undo with confirmation | In progress | Exact inserted-ID, eight-second snackbar and confirmation exist for habit progress; common integration for all eligible record types remains pending. |
+| Exact-ID 8-second Undo with confirmation | In progress | Habit progress plus newly inserted wellness and manually added completed sleep records now use exact-ID eight-second Undo with confirmation. Timed activity completion remains deferred until its split legacy writes are replaced by the canonical Room transaction. |
 | Search/filter/sort/date grouping | Implemented | Record Manager includes text search, included/excluded filters, newest/oldest sort, date grouping and validated date-range filtering. |
 | Bulk actions | Implemented | Room repository provides transactional bulk Include/Exclude and permanent delete with filtered-selection scoping. |
 | Change/activity history | Not started | New scope; deletion must not create hidden recoverable copies. |

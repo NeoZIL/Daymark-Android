@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -39,6 +40,11 @@ object LegacyBackupManager {
     private const val FORMAT_ID = "daymark-legacy-backup"
     private const val FORMAT_VERSION = 1
     private const val PREFERENCES_NAME = "daymark_preferences"
+    private const val PREFERENCES_ENTRY = "preferences/daymark_preferences.json"
+    private const val MAX_ARCHIVE_BYTES = 512L * 1024L * 1024L
+    private const val MAX_MANIFEST_BYTES = 1L * 1024L * 1024L
+    private const val MAX_DATABASE_BYTES = 256L * 1024L * 1024L
+    private const val MAX_PREFERENCES_BYTES = 10L * 1024L * 1024L
 
     private val databaseNames = listOf(
         "daymark.db",
@@ -68,23 +74,31 @@ object LegacyBackupManager {
         val expectedHash = sha256(FileInputStream(archive))
         val byteCount = archive.length()
         try {
+            if (byteCount <= 0L || byteCount > MAX_ARCHIVE_BYTES) {
+                throw IOException("The generated backup is empty or exceeds the supported 512 MB limit.")
+            }
             val output = appContext.contentResolver.openOutputStream(destination, "wt")
                 ?: throw IOException("The selected destination could not be opened for writing.")
             output.use { stream ->
-                FileInputStream(archive).use { input -> input.copyTo(stream) }
+                FileInputStream(archive).use { input ->
+                    val copied = LegacyRestoreManager.copyBounded(
+                        input, stream, MAX_ARCHIVE_BYTES, "Generated backup archive"
+                    )
+                    if (copied != byteCount) throw IOException("Generated backup size changed during export.")
+                }
                 stream.flush()
             }
 
             val input = appContext.contentResolver.openInputStream(destination)
                 ?: throw IOException("The destination was written, but could not be reopened for verification.")
-            val actualHash = input.use(::sha256)
+            val actualHash = input.use {
+                sha256Bounded(it, byteCount, MAX_ARCHIVE_BYTES, "Saved backup destination")
+            }
             if (!actualHash.equals(expectedHash, ignoreCase = true)) {
                 throw IOException("Backup verification failed: the saved file does not match the generated archive.")
             }
 
-            val manifest = ZipFile(archive).use { zip ->
-                JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().use { it.readText() })
-            }
+            val manifest = ZipFile(archive).use(::readManifest)
             val persistedReadPermission = runCatching {
                 appContext.contentResolver.takePersistableUriPermission(
                     destination,
@@ -146,7 +160,16 @@ object LegacyBackupManager {
             val uri = Uri.parse(uriString)
             val input = appContext.contentResolver.openInputStream(uri)
                 ?: throw IOException("The last backup file is no longer accessible. Select or create a readable backup before migration.")
-            input.use { source -> FileOutputStream(archive).use { destination -> source.copyTo(destination) } }
+            input.use { source ->
+                FileOutputStream(archive).use { destination ->
+                    LegacyRestoreManager.copyBounded(
+                        source, destination, MAX_ARCHIVE_BYTES, "Previously verified backup archive"
+                    )
+                }
+            }
+            if (archive.length() <= 0L || archive.length() > MAX_ARCHIVE_BYTES) {
+                throw IOException("The previously verified backup archive is empty or exceeds the supported 512 MB limit.")
+            }
 
             val actualArchiveHash = sha256(FileInputStream(archive))
             if (!actualArchiveHash.equals(expectedArchiveHash, ignoreCase = true)) {
@@ -154,11 +177,7 @@ object LegacyBackupManager {
             }
 
             verifyArchive(archive)
-            val manifest = ZipFile(archive).use { zip ->
-                val entry = zip.getEntry("manifest.json")
-                    ?: throw IOException("The last backup is missing its manifest.")
-                JSONObject(zip.getInputStream(entry).bufferedReader().use { it.readText() })
-            }
+            val manifest = ZipFile(archive).use(::readManifest)
             if (manifest.optString("format") != FORMAT_ID ||
                 manifest.optInt("formatVersion") != FORMAT_VERSION
             ) {
@@ -401,37 +420,110 @@ object LegacyBackupManager {
             .put("values", payload).toString(2)
     }
 
+    private fun readManifest(zip: ZipFile): JSONObject {
+        val entry = zip.getEntry("manifest.json")
+            ?: throw IOException("Backup manifest is missing.")
+        if (entry.size <= 0L || entry.size > MAX_MANIFEST_BYTES) {
+            throw IOException("Backup manifest is empty or exceeds the supported 1 MB limit.")
+        }
+        val manifestText = zip.getInputStream(entry).use { input ->
+            ByteArrayOutputStream().use { output ->
+                val copied = LegacyRestoreManager.copyBounded(
+                    input, output, MAX_MANIFEST_BYTES, "Backup manifest"
+                )
+                if (copied != entry.size) {
+                    throw IOException("Backup manifest size does not match its ZIP entry.")
+                }
+                String(output.toByteArray(), Charsets.UTF_8)
+            }
+        }
+        return JSONObject(manifestText)
+    }
+
     private fun verifyArchive(archive: File) {
+        if (!archive.isFile || archive.length() <= 0L || archive.length() > MAX_ARCHIVE_BYTES) {
+            throw IOException("Backup archive is empty or exceeds the supported 512 MB limit.")
+        }
         ZipFile(archive).use { zip ->
-            val manifestEntry = zip.getEntry("manifest.json")
-                ?: throw IOException("Backup manifest is missing.")
-            val manifest = JSONObject(zip.getInputStream(manifestEntry).bufferedReader().use { it.readText() })
+            val manifest = readManifest(zip)
             if (manifest.optString("format") != FORMAT_ID || manifest.optInt("formatVersion") != FORMAT_VERSION) {
                 throw IOException("Backup archive format validation failed.")
             }
 
             val expectedFiles = mutableListOf<Pair<String, String>>()
             val databases = manifest.getJSONArray("databases")
+            val databasePaths = linkedSetOf<String>()
+            val requiredDatabasePaths = databaseNames.map { "databases/$it" }.toSet()
             for (index in 0 until databases.length()) {
                 val entry = databases.getJSONObject(index)
-                expectedFiles += entry.getString("file") to entry.getString("sha256")
+                val file = entry.getString("file")
+                if (file !in requiredDatabasePaths || !databasePaths.add(file)) {
+                    throw IOException("Backup manifest contains an unknown or duplicate database path.")
+                }
+                expectedFiles += file to entry.getString("sha256")
+            }
+            if (databasePaths != requiredDatabasePaths || databases.length() != databaseNames.size) {
+                throw IOException("Backup manifest does not contain all four required Daymark databases.")
             }
             val preferences = manifest.getJSONObject("preferences")
-            expectedFiles += preferences.getString("file") to preferences.getString("sha256")
+            if (preferences.optString("file") != PREFERENCES_ENTRY) {
+                throw IOException("Backup preference path is invalid.")
+            }
+            expectedFiles += PREFERENCES_ENTRY to preferences.getString("sha256")
 
             val expectedNames = expectedFiles.map { it.first }.toSet() + "manifest.json"
-            val actualNames = zip.entries().asSequence().map { it.name }.toSet()
+            val actualNames = linkedSetOf<String>()
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (entry.isDirectory || !actualNames.add(entry.name)) {
+                    throw IOException("Backup archive contains a directory or duplicate ZIP entry.")
+                }
+            }
             if (actualNames != expectedNames) {
                 throw IOException("Backup archive contains missing or unexpected files.")
             }
             expectedFiles.forEach { (name, expectedHash) ->
                 val entry = zip.getEntry(name) ?: throw IOException("Backup entry $name is missing.")
-                val actualHash = zip.getInputStream(entry).use(::sha256)
+                val maximumBytes = if (name.startsWith("databases/")) MAX_DATABASE_BYTES else MAX_PREFERENCES_BYTES
+                if (entry.size <= 0L || entry.size > maximumBytes) {
+                    throw IOException("Backup entry $name is empty or exceeds its supported size limit.")
+                }
+                val actualHash = zip.getInputStream(entry).use {
+                    sha256Bounded(it, entry.size, maximumBytes, name)
+                }
                 if (!actualHash.equals(expectedHash, ignoreCase = true)) {
                     throw IOException("Backup checksum validation failed for $name.")
                 }
             }
         }
+    }
+
+    private fun sha256Bounded(
+        input: InputStream,
+        expectedBytes: Long,
+        maxBytes: Long,
+        sourceLabel: String
+    ): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var copied = 0L
+        input.use { stream ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val read = stream.read(buffer)
+                if (read < 0) break
+                if (read == 0) continue
+                if (copied > maxBytes - read.toLong()) {
+                    throw IOException("$sourceLabel exceeds the supported size limit.")
+                }
+                digest.update(buffer, 0, read)
+                copied += read
+            }
+        }
+        if (copied != expectedBytes) {
+            throw IOException("$sourceLabel size does not match its ZIP entry.")
+        }
+        return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
     }
 
     private fun sha256(file: File): String = FileInputStream(file).use(::sha256)
