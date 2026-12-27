@@ -179,6 +179,76 @@ class ActivitySessionProgressReconcilerTest {
         }
     }
 
+    @Test
+    fun excludingAndIncludingTimedActivityUpdatesOnlyItsLinkedProgressRow() {
+        val activityStore = ActivitySessionStore(context, activityDatabaseName)
+        val habitStore = newHabitStore()
+        try {
+            val start = 1_800_000_000_000L
+            val end = start + 40L * 60_000L
+            assertNotNull(activityStore.startSession("reading", "Reading", start))
+            assertTrue(activityStore.finishSession("reading", end, "2026-12-27"))
+            val sessionId = activityStore.getSessions("reading").single().id
+            val linkedId = ActivitySessionProgressReconciler(activityStore, habitStore)
+                .reconcilePending().let { report ->
+                    assertEquals(1, report.syncedCount)
+                    habitStore.getLogsForDate("2026-12-27").single().id
+                }
+            val unrelatedId = habitStore.addLog("reading", "2026-12-27", 7)
+
+            assertTrue(activityStore.setIncluded(sessionId, false))
+            val excludedReport = ActivitySessionProgressReconciler(activityStore, habitStore).reconcilePending()
+            assertEquals(1, excludedReport.syncedCount)
+            val excluded = habitStore.getLogsForDate("2026-12-27").associateBy { it.id }
+            assertFalse(excluded.getValue(linkedId).included)
+            assertTrue(excluded.getValue(unrelatedId).included)
+            assertEquals(7, habitStore.getTotalsForDate("2026-12-27")["reading"])
+
+            assertTrue(activityStore.setIncluded(sessionId, true))
+            ActivitySessionProgressReconciler(activityStore, habitStore).reconcilePending()
+            assertTrue(habitStore.getLogsForDate("2026-12-27").single { it.id == linkedId }.included)
+            assertEquals(47, habitStore.getTotalsForDate("2026-12-27")["reading"])
+        } finally {
+            activityStore.close()
+            habitStore.close()
+        }
+    }
+
+    @Test
+    fun timedSessionDeletionRemovesOnlyItsExactLinkedProgressAndSurvivesRetry() {
+        val activityStore = ActivitySessionStore(context, activityDatabaseName)
+        val habitStore = newHabitStore()
+        try {
+            val start = 1_800_000_000_000L
+            val end = start + 35L * 60_000L
+            val unrelatedId = habitStore.addLog("reading", "2026-12-27", 9)
+            assertNotNull(activityStore.startSession("reading", "Reading", start))
+            assertTrue(activityStore.finishSession("reading", end, "2026-12-27"))
+            val sessionId = activityStore.getSessions("reading").single().id
+            ActivitySessionProgressReconciler(activityStore, habitStore).reconcilePending()
+            val linkedId = habitStore.getLogsForDate("2026-12-27")
+                .single { it.sourceSessionId == sessionId }.id
+
+            assertTrue(activityStore.requestDeleteCompletedSession(sessionId))
+            val report = ActivitySessionProgressReconciler(activityStore, habitStore).reconcilePending()
+            assertEquals(1, report.deletedCount)
+            assertEquals(0, report.failedDeletionCount)
+            assertTrue(activityStore.getSessions("reading").none { it.id == sessionId })
+            val remaining = habitStore.getLogsForDate("2026-12-27")
+            assertEquals(1, remaining.size)
+            assertEquals(unrelatedId, remaining.single().id)
+            assertFalse(remaining.any { it.id == linkedId })
+
+            val retry = ActivitySessionProgressReconciler(activityStore, habitStore).reconcilePending()
+            assertEquals(0, retry.deletedCount)
+            assertEquals(0, retry.failedDeletionCount)
+            assertEquals(listOf(unrelatedId), habitStore.getLogsForDate("2026-12-27").map { it.id })
+        } finally {
+            activityStore.close()
+            habitStore.close()
+        }
+    }
+
     private fun newHabitStore(): HabitStore =
         HabitStore(context, habitDatabaseName).also {
             it.insertHabit(HabitRecord(id = "reading", title = "Reading", createdOn = "2026-12-27"))

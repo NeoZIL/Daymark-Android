@@ -164,11 +164,11 @@ private data class ProgressUndoCandidate(
     val amount: Int
 )
 
-private enum class SavedRecordUndoType { SLEEP_SESSION, WELLNESS_ENTRY }
+private enum class SavedRecordUndoType { SLEEP_SESSION, WELLNESS_ENTRY, ACTIVITY_SESSION }
 
 private data class SavedRecordUndoCandidate(
     val type: SavedRecordUndoType,
-    val recordId: Long,
+    val recordId: String,
     val summary: String
 )
 
@@ -623,13 +623,41 @@ private fun DaymarkApp(
     val onStartActivitySession: (String, String) -> Unit = { id, type ->
         refreshAfter { withContext(Dispatchers.IO) { activitySessionStore.startSession(id, type) } }
     }
-    val onStopActivitySession: (String) -> Unit = { id ->
-        refreshAfter {
-            withContext(Dispatchers.IO) {
-                // Completion and pending marker commit together. refreshAll()
-                // reconciles it; app launch retries if Android interrupts refresh.
-                activitySessionStore.finishSession(id, System.currentTimeMillis())
+    val onStopActivitySession: (String) -> Unit = { habitId ->
+        scope.launch {
+            val finishedAt = System.currentTimeMillis()
+            val outcome = persistRecord {
+                val activeSession = withContext(Dispatchers.IO) {
+                    activitySessionStore.getSessions(habitId, Int.MAX_VALUE)
+                        .firstOrNull { it.endAt == null }
+                }
+                if (activeSession == null) {
+                    RecordSaveReceipt(committed = false)
+                } else {
+                    // Completion and its durable progress handoff commit together. The
+                    // exact session ID is retained so Undo can remove only this session
+                    // and its linked progress contribution, even after a later session.
+                    val completed = withContext(Dispatchers.IO) {
+                        activitySessionStore.finishSession(habitId, finishedAt)
+                    }
+                    if (!completed) {
+                        RecordSaveReceipt(committed = false)
+                    } else {
+                        val minutes = ((finishedAt - activeSession.startAt).coerceAtLeast(0L) / 60_000L)
+                        val label = habits.firstOrNull { it.id == habitId }?.title
+                            ?.takeIf { it.isNotBlank() } ?: activeSession.type
+                        RecordSaveReceipt(
+                            committed = true,
+                            undoCandidate = SavedRecordUndoCandidate(
+                                type = SavedRecordUndoType.ACTIVITY_SESSION,
+                                recordId = activeSession.id,
+                                summary = "$label · $minutes min saved"
+                            )
+                        )
+                    }
+                }
             }
+            offerSavedRecordUndo(outcome)
         }
     }
     val onUndoProgress: (String) -> Unit = { id ->
@@ -688,7 +716,7 @@ private fun DaymarkApp(
                             committed = true,
                             undoCandidate = SavedRecordUndoCandidate(
                                 type = SavedRecordUndoType.SLEEP_SESSION,
-                                recordId = insertedId,
+                                recordId = insertedId.toString(),
                                 summary = "$typeLabel · $minutes min saved"
                             )
                         )
@@ -998,7 +1026,7 @@ private fun DaymarkApp(
                                 committed = true,
                                 undoCandidate = SavedRecordUndoCandidate(
                                     type = SavedRecordUndoType.WELLNESS_ENTRY,
-                                    recordId = insertedId,
+                                    recordId = insertedId.toString(),
                                     summary = "${amount.roundToInt()} kcal saved"
                                 )
                             )
@@ -1027,7 +1055,7 @@ private fun DaymarkApp(
                                     committed = true,
                                     undoCandidate = SavedRecordUndoCandidate(
                                         type = SavedRecordUndoType.WELLNESS_ENTRY,
-                                        recordId = insertedId,
+                                        recordId = insertedId.toString(),
                                         summary = "$amount $unit saved"
                                     )
                                 )
@@ -1300,9 +1328,21 @@ private fun DaymarkApp(
                             val deleted = withContext(Dispatchers.IO) {
                                 when (candidate.type) {
                                     SavedRecordUndoType.SLEEP_SESSION ->
-                                        sleepStore.deleteSession(candidate.recordId)
+                                        sleepStore.deleteSession(candidate.recordId.toLongOrNull() ?: -1L)
                                     SavedRecordUndoType.WELLNESS_ENTRY ->
-                                        wellnessStore.deleteEntry(candidate.recordId)
+                                        wellnessStore.deleteEntry(candidate.recordId.toLongOrNull() ?: -1L)
+                                    SavedRecordUndoType.ACTIVITY_SESSION -> {
+                                        val requested = activitySessionStore.requestDeleteCompletedSession(candidate.recordId)
+                                        val stillExists = activitySessionStore.getSessions(limit = Int.MAX_VALUE)
+                                            .any { it.id == candidate.recordId }
+                                        if (!requested && stillExists) {
+                                            false
+                                        } else {
+                                            activityProgressReconciler.reconcilePending()
+                                            activitySessionStore.getSessions(limit = Int.MAX_VALUE)
+                                                .none { it.id == candidate.recordId }
+                                        }
+                                    }
                                 }
                             }
                             check(deleted) {
