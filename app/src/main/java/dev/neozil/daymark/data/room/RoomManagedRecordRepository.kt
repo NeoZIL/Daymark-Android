@@ -13,6 +13,14 @@ enum class ManagedRecordModule(val label: String) {
     BODY_WEIGHT("Body weight")
 }
 
+data class BulkRecordActionResult(
+    val succeeded: Boolean,
+    val affectedCount: Int,
+    val failedKeys: List<String> = emptyList()
+)
+
+private class BulkRecordActionRejected(val recordKeys: List<String>) : RuntimeException()
+
 data class ManagedRecordItem(
     val stableKey: String,
     val reference: ManagedRecordReference,
@@ -158,6 +166,72 @@ class RoomManagedRecordRepository(private val database: DaymarkDatabase) {
                 compareByDescending<ManagedRecordItem> { it.sortTimestamp }.thenBy { it.stableKey }
             )
         }
+
+
+    /**
+     * Apply Include/Exclude to an entire selection atomically. If any selected
+     * reference is missing or cannot be changed (for example, an active timer
+     * being excluded), the whole batch is rolled back.
+     */
+    suspend fun setIncludedBulk(
+        records: List<ManagedRecordItem>,
+        included: Boolean
+    ): BulkRecordActionResult {
+        val selected = records.distinctBy { it.stableKey }
+        if (selected.isEmpty()) return BulkRecordActionResult(true, 0)
+        return try {
+            val count = database.withTransaction {
+                val failed = mutableListOf<String>()
+                selected.forEach { record ->
+                    if (!lifecycle.setIncluded(record.reference, included)) {
+                        failed += record.stableKey
+                    }
+                }
+                if (failed.isNotEmpty()) throw BulkRecordActionRejected(failed)
+                selected.size
+            }
+            BulkRecordActionResult(true, count)
+        } catch (error: BulkRecordActionRejected) {
+            BulkRecordActionResult(false, 0, error.recordKeys)
+        }
+    }
+
+    /**
+     * Permanently delete a selection atomically. When both an Activity Session
+     * and its linked Habit Log are selected, the linked log is counted once and
+     * deleted by the Activity Session lifecycle.
+     */
+    suspend fun permanentlyDeleteBulk(
+        records: List<ManagedRecordItem>
+    ): BulkRecordActionResult {
+        val selected = records.distinctBy { it.stableKey }
+        if (selected.isEmpty()) return BulkRecordActionResult(true, 0)
+        return try {
+            val count = database.withTransaction {
+                val activityReferences = selected.mapNotNull {
+                    (it.reference as? ManagedRecordReference.ActivitySession)?.id
+                }.toSet()
+                val linkedLogIds = activityReferences.mapNotNull { id ->
+                    database.activitySessions().getById(id)?.habitLogId
+                }.toSet()
+                val normalized = selected.filterNot { record ->
+                    val logReference = record.reference as? ManagedRecordReference.HabitLog
+                    logReference != null && logReference.id in linkedLogIds
+                }
+                val failed = mutableListOf<String>()
+                normalized.forEach { record ->
+                    if (!lifecycle.permanentlyDelete(record.reference)) {
+                        failed += record.stableKey
+                    }
+                }
+                if (failed.isNotEmpty()) throw BulkRecordActionRejected(failed)
+                normalized.size
+            }
+            BulkRecordActionResult(true, count)
+        } catch (error: BulkRecordActionRejected) {
+            BulkRecordActionResult(false, 0, error.recordKeys)
+        }
+    }
 
     suspend fun setIncluded(reference: ManagedRecordReference, included: Boolean): Boolean =
         lifecycle.setIncluded(reference, included)

@@ -151,6 +151,80 @@ class RoomManagedRecordRepositoryTest {
         assertEquals(1_000L, database.activitySessions().getById("a")?.startAt)
     }
 
+
+    @Test
+    fun bulkIncludeExcludeChangesAllSelectedRowsAndKeepsThemAvailable() = runBlocking {
+        database.habits().insertAll(listOf(habit()))
+        database.habitLogs().insertAll(listOf(
+            RoomHabitLogEntity(41L, "reading", "2026-12-27", 2, 100L),
+            RoomHabitLogEntity(42L, "reading", "2026-12-27", 3, 200L)
+        ))
+        val records = repository.getRecords(ManagedRecordModule.HABIT_PROGRESS)
+        val excluded = repository.setIncludedBulk(records, false)
+        assertTrue(excluded.succeeded)
+        assertEquals(2, excluded.affectedCount)
+        assertEquals(0, RoomIncludedRecordCalculator(database).habitTotalsForDate("2026-12-27").size)
+        assertEquals(2, repository.getRecords(ManagedRecordModule.HABIT_PROGRESS).size)
+
+        val reIncluded = repository.setIncludedBulk(repository.getRecords(), true)
+        assertTrue(reIncluded.succeeded)
+        assertEquals(5, RoomIncludedRecordCalculator(database).habitTotalsForDate("2026-12-27")["reading"])
+    }
+
+    @Test
+    fun bulkDeleteDeduplicatesLinkedActivityAndHabitLog() = runBlocking {
+        database.habits().insertAll(listOf(habit()))
+        database.habitLogs().insertAll(listOf(
+            RoomHabitLogEntity(51L, "reading", "2026-12-27", 2, 100L)
+        ))
+        database.activitySessions().insertAll(listOf(
+            RoomActivitySessionEntity(
+                id = "linked-bulk",
+                habitId = "reading",
+                type = "reading",
+                startAt = 1_000L,
+                endAt = 121_000L,
+                note = "",
+                activeMarker = null,
+                habitLogId = 51L
+            )
+        ))
+        val selected = repository.getRecords().filter {
+            it.reference == ManagedRecordReference.HabitLog(51L) ||
+                it.reference == ManagedRecordReference.ActivitySession("linked-bulk")
+        }
+        val result = repository.permanentlyDeleteBulk(selected)
+        assertTrue(result.succeeded)
+        assertEquals(1, result.affectedCount)
+        assertEquals(0L, database.habitLogs().count())
+        assertEquals(0L, database.activitySessions().count())
+    }
+
+    @Test
+    fun bulkDeleteRollsBackAllRowsWhenSelectionContainsActiveSession() = runBlocking {
+        database.habits().insertAll(listOf(habit()))
+        database.habitLogs().insertAll(listOf(
+            RoomHabitLogEntity(61L, "reading", "2026-12-27", 2, 100L)
+        ))
+        database.activitySessions().insertAll(listOf(
+            RoomActivitySessionEntity(
+                id = "active-bulk",
+                habitId = "reading",
+                type = "reading",
+                startAt = 1_000L,
+                endAt = null,
+                note = "",
+                activeMarker = 1
+            )
+        ))
+        val selected = repository.getRecords()
+        val result = repository.permanentlyDeleteBulk(selected)
+        assertFalse(result.succeeded)
+        assertEquals(1, database.habitLogs().count())
+        assertEquals(1, database.activitySessions().count())
+        assertNotNull(database.activitySessions().getById("active-bulk"))
+    }
+
     private fun habit() = RoomHabitEntity(
         id = "reading", title = "Reading", category = "Personal", kind = "count",
         target = 30, unit = "minutes", quickAdds = "1", iconKey = "book",

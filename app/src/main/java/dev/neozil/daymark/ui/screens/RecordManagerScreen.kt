@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -266,6 +267,8 @@ fun RecordManagerScreen(
     onSetIncluded: (ManagedRecordItem, Boolean) -> Unit,
     onEdit: (ManagedRecordItem, ManagedRecordEdit) -> Unit,
     onDelete: (ManagedRecordItem) -> Unit,
+    onBulkSetIncluded: (List<ManagedRecordItem>, Boolean) -> Unit,
+    onBulkDelete: (List<ManagedRecordItem>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var search by rememberSaveable { mutableStateOf("") }
@@ -273,8 +276,15 @@ fun RecordManagerScreen(
     var newestFirst by rememberSaveable { mutableStateOf(true) }
     var deleteCandidate by remember { mutableStateOf<ManagedRecordItem?>(null) }
     var editCandidate by remember { mutableStateOf<ManagedRecordItem?>(null) }
+    var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showBulkDeleteConfirmation by remember { mutableStateOf(false) }
     val filter = RecordVisibilityFilter.entries.firstOrNull { it.key == filterKey }
         ?: RecordVisibilityFilter.ALL
+
+    val selectedRecords = remember(records, selectedKeys) {
+        records.filter { it.stableKey in selectedKeys }
+    }
+    val selectionContainsActive = selectedRecords.any { it.active }
 
     val visibleRecords = remember(records, search, filter, newestFirst) {
         val filtered = records.asSequence()
@@ -331,6 +341,43 @@ fun RecordManagerScreen(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (selectedRecords.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                shape = MaterialTheme.shapes.large
+            ) {
+                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${selectedRecords.size} selected", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = {
+                            onBulkSetIncluded(selectedRecords, true)
+                            selectedKeys = emptySet()
+                        }) { Text("Include") }
+                        TextButton(
+                            enabled = !selectionContainsActive,
+                            onClick = {
+                                onBulkSetIncluded(selectedRecords, false)
+                                selectedKeys = emptySet()
+                            }
+                        ) { Text("Exclude") }
+                        TextButton(
+                            enabled = !selectionContainsActive,
+                            onClick = { showBulkDeleteConfirmation = true }
+                        ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { selectedKeys = emptySet() }) { Text("Clear") }
+                    }
+                    if (selectionContainsActive) {
+                        Text(
+                            "Active timers cannot be excluded or permanently deleted.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
         if (visibleRecords.isEmpty()) {
             Column(
                 Modifier.fillMaxWidth().padding(vertical = 28.dp),
@@ -359,6 +406,13 @@ fun RecordManagerScreen(
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = record.stableKey in selectedKeys,
+                                    onCheckedChange = { checked ->
+                                        selectedKeys = if (checked) selectedKeys + record.stableKey
+                                            else selectedKeys - record.stableKey
+                                    }
+                                )
                                 Column(Modifier.weight(1f)) {
                                     Text(record.title, style = MaterialTheme.typography.titleMedium)
                                     Text(
@@ -418,6 +472,29 @@ fun RecordManagerScreen(
             onSave = { change ->
                 onEdit(record, change)
                 editCandidate = null
+            }
+        )
+    }
+
+    if (showBulkDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showBulkDeleteConfirmation = false },
+            title = { Text("Delete selected records permanently?") },
+            text = {
+                Text(
+                    "This permanently deletes ${selectedRecords.size} selected records. " +
+                        "The entire operation is rolled back if any selected record cannot be safely deleted."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onBulkDelete(selectedRecords)
+                    selectedKeys = emptySet()
+                    showBulkDeleteConfirmation = false
+                }) { Text("Delete permanently", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkDeleteConfirmation = false }) { Text("Cancel") }
             }
         )
     }
