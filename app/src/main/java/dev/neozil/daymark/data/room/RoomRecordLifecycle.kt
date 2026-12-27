@@ -46,7 +46,9 @@ class RoomRecordLifecycle(private val database: DaymarkDatabase) {
                     if (row.endAt == null && !included) return@withTransaction false
                     val changed = database.activitySessions().setIncluded(reference.id, included) == 1
                     if (changed && row.habitLogId != null) {
-                        database.habitLogs().setIncluded(row.habitLogId, included)
+                        check(database.habitLogs().setIncluded(row.habitLogId, included) == 1) {
+                            "The activity session's linked progress record is missing."
+                        }
                     }
                     changed
                 }
@@ -82,7 +84,11 @@ class RoomRecordLifecycle(private val database: DaymarkDatabase) {
                     val row = database.activitySessions().getById(reference.id)
                         ?: return@withTransaction false
                     if (row.endAt == null) return@withTransaction false
-                    row.habitLogId?.let { database.habitLogs().deleteById(it) }
+                    row.habitLogId?.let { linkedLogId ->
+                        check(database.habitLogs().deleteById(linkedLogId) == 1) {
+                            "The activity session's linked progress record is missing."
+                        }
+                    }
                     database.activitySessions().deleteById(reference.id) == 1
                 }
 
