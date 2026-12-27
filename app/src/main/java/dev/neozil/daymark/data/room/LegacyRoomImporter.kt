@@ -116,6 +116,7 @@ class LegacyRoomImporter(
             }
             val summary = countsFromTarget(actualFingerprint, verifiedAt, snapshot.versions, alreadyImported = true)
             verifyCountsMatch(summary)
+            verifyRowsMatch(snapshot)
             return summary
         }
 
@@ -196,6 +197,7 @@ class LegacyRoomImporter(
                 )
 
                 verifyCountsMatch(summary)
+                verifyRowsMatch(snapshot)
             }
         } catch (error: Exception) {
             if (error is LegacyImportException) throw error
@@ -272,6 +274,49 @@ class LegacyRoomImporter(
         )
         if (counts != expected) {
             throw LegacyImportException("Imported record counts do not match the source snapshot. The transaction was rolled back.")
+        }
+    }
+
+
+    /**
+     * Count parity alone can hide a mapper bug that changes an ID or field while
+     * preserving the number of rows. Compare every imported typed row by its stable
+     * primary key and full value. Issue timestamps are intentionally excluded because
+     * quarantined issue rows are re-created during a later idempotency check.
+     */
+    private suspend fun verifyRowsMatch(snapshot: LegacySnapshot) {
+        verifyExactRows("habits", snapshot.habits, target.habits().getAll()) { it.id }
+        verifyExactRows("habit_logs", snapshot.logs, target.habitLogs().getAll()) { it.id }
+        verifyExactRows("sleep_sessions", snapshot.sleep, target.sleepSessions().getAll()) { it.id }
+        verifyExactRows("activity_sessions", snapshot.activity, target.activitySessions().getAll()) { it.id }
+        verifyExactRows("wellness_entries", snapshot.wellness, target.wellnessEntries().getAll()) { it.id }
+        verifyExactRows("saved_palettes", snapshot.palettes, target.savedPalettes().getAll()) { it.id }
+        verifyExactRows("app_preferences", snapshot.appPreferences, target.appPreferences().getAll()) { it.key }
+
+        val expectedIssues = snapshot.issues.associate { issue ->
+            issue.id to listOf(issue.source, issue.recordKeyHash, issue.issueCode)
+        }
+        val actualIssues = target.migrationIssues().getAll().associate { issue ->
+            issue.id to listOf(issue.source, issue.recordKeyHash, issue.issueCode)
+        }
+        if (expectedIssues != actualIssues) {
+            throw LegacyImportException("Imported migration issue identities or fields do not match the source snapshot.")
+        }
+    }
+
+    private fun <T, K> verifyExactRows(
+        table: String,
+        expected: List<T>,
+        actual: List<T>,
+        keyOf: (T) -> K
+    ) {
+        val expectedById = expected.associateBy(keyOf)
+        val actualById = actual.associateBy(keyOf)
+        if (expectedById.size != expected.size ||
+            actualById.size != actual.size ||
+            expectedById != actualById
+        ) {
+            throw LegacyImportException("Imported $table IDs or field values do not match the source snapshot.")
         }
     }
 
