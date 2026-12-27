@@ -1,6 +1,6 @@
 # Daymark 0.4.3 — Daily-Use Reliability & Universal Record Management Blueprint
 
-**Revision:** 1.0  
+**Revision:** 1.1  
 **Prepared:** 27 December 2026  
 **Repository:** NeoZIL/Daymark-Android  
 **Planning branch:** plan/daymark-0.4.3-daily-use-record-management  
@@ -85,11 +85,21 @@ The live UI still uses the four legacy stores. The shadow Room entities currentl
 - WellnessStore stores individual calorie and body-weight records with date, amount/value, unit, note and logged timestamp. It supports edit and delete.
 - These stores do not yet expose one shared record-management contract or Include / Exclude state.
 
-### 2.4 Existing timed-session completion is not one atomic operation
+### 2.4 Timed-session completion uses a durable, idempotent handoff
 
-DaymarkApp starts and finishes timed activities through ActivitySessionStore. On finish, it updates the activity session database and then writes elapsed minutes to HabitStore, which is a separate database.
+The live app uses separate legacy SQLite stores for timed sessions and habit progress, so one SQLite transaction cannot cover both database files safely.
 
-A process failure between those writes can leave the session finished without its associated habit progress entry. The 0.4.3 canonical persistence phase must make this a single transaction or adopt a tested single-source-of-truth calculation that cannot double-count the same session.
+The completion path uses an outbox-style handoff:
+
+1. ActivitySessionStore commits the session end timestamp, local completion date and pending-progress marker in one write transaction.
+2. ActivitySessionProgressReconciler writes or updates the corresponding HabitStore row using the completed session's stable ID as a unique source key.
+3. Only after the habit-log write succeeds does the activity store mark the handoff as synchronized.
+4. Reconciliation runs during app data refresh. If the process stops before the habit-log write, the pending marker is retried. If it stops after the habit-log write but before acknowledgement, the unique source key makes the retry update the same log row instead of inserting a duplicate.
+5. A failed reconciliation leaves the marker pending and does not erase the completed session.
+
+The ActivitySessionStore v1→v2 migration defaults existing completed sessions to already synchronized. This avoids replaying historical completed sessions and duplicating their existing habit logs. It cannot retrospectively detect a crash in the old split-write window before this upgrade; that legacy gap requires a separate data audit.
+
+This is a recoverable two-store handoff, not a cross-database atomic commit. It still needs its instrumentation tests and a physical-device interruption test before it can be marked Verified.
 
 ### 2.5 Current timer display and recovery
 
@@ -131,13 +141,11 @@ The same stored values are also passed into the Sleep card's routine summary. Th
 
 **Scope lock:** remove only those two input controls from the Sleep Settings UI. Do not change the sleep goal, nap goal, Include sleep in daily goal, Compact / Comfortable density, save behaviour, history, timestamps, sleep/nap actions, routine summary, typography, colours, unrelated spacing or any other UI. Do not delete the stored preference keys or rewrite existing values as part of this UI-only change. Preserve any other existing display that uses the legacy values unless the user separately asks to change it.
 
-### 2.9 CI baseline and release workflow
+### 2.9 CI baseline and development/release workflows
 
-The current workflow is .github/workflows/android-ci.yml. It runs unit tests, assembles debug and release APKs, compiles Android UI test Kotlin separately, and runs connected emulator UI tests only on explicit workflow_dispatch. Push builds sign and upload the signed release APK; PR builds intentionally remain unsigned.
+Every push and pull request runs fast validation: unit tests, debug APK assembly and Android UI-test source compilation. Release assembly/signing and emulator runtime tests are independent manual workflow-dispatch options and do not run on an ordinary development push.
 
-The known 0.4.2 push build run #444 passed the unit tests, debug/release assembly, Android UI-test source compilation, release signing/verification and signed APK upload. The Compose navigation emulator tests were not executed in that run. This is the correct baseline distinction: compilation passed; device-level UI execution was not covered.
-
-Keep the separated Gradle invocations that resolved the Room/KSP variant collision. Do not put emulator boot on every ordinary push. Do not repeatedly rerun a full workflow without first identifying and fixing a specific failure.
+Keep the separated Gradle invocations that resolved the Room/KSP variant collision. Do not put emulator boot or release signing on every ordinary push. Do not repeatedly rerun a workflow without inspecting the failed task/log and fixing its root cause.
 
 ---
 
@@ -697,8 +705,8 @@ If a test cannot be executed, say so and leave the item unverified. Never infer 
 | Room shadow database and importer identified | Verified | Structure inspected; not authoritative live storage. |
 | Existing backup export implementation | Implemented | Export/checksum path exists. Verification caps external archive copy at 512 MB, manifest at 1 MB, each database entry at 256 MB and preference payload at 10 MB; duplicate paths, unexpected files and truncated entries are rejected. User's current device backup still needs confirmation. |
 | Restore UI and restore engine | Implemented | SAF selection, preview, validation, replace confirmation and rollback/recovery code exist; real-device restore verification remains pending. |
-| Existing timed-session timestamp persistence | Implemented | Active row and start timestamp exist; timer starts now serialize the active check and insert in one write transaction. Store-reopen persistence tests are added; real process-death/reboot verification remains pending. |
-| Atomic session completion + habit contribution | Implemented | RoomRecordLifecycle completes the session and linked progress row in one transaction; it is not yet connected to live legacy-backed tracking. |
+| Existing timed-session timestamp persistence | Implemented | Active row and start timestamp exist; timer starts serialize the active check and insert. Completion now persists its end timestamp and pending contribution marker transactionally in ActivitySessionStore v2; real process-death/reboot verification remains pending. |
+| Timed-session completion + habit contribution handoff | Implemented | Live legacy stores use a durable pending marker and idempotent habit-log upsert keyed by session ID. Store-reopen/retry/schema-upgrade instrumentation tests are added; emulator execution and physical interruption testing remain pending. Room retains its independent atomic completion transaction. |
 | Existing 30-second UI clock refresh lifecycle | Implemented | Refresh now follows Activity RESUMED state and polls only while a persisted sleep/activity session is active; physical lifecycle verification remains pending. |
 | Universal Record Manager | Implemented | Shared Room repository and expandable typed-management UI exist, but remain disconnected from live routes pending the canonical Room cutover. |
 | Include / Exclude persistence and calculations | Implemented | Room entities, DAOs and calculation queries support included state; existing rows default to included. Live integration remains pending. |
@@ -719,14 +727,12 @@ If a test cannot be executed, say so and leave the item unverified. Never infer 
 
 ## 8. CI and build discipline
 
-Keep the proven workflow structure:
-
-- Separate Gradle invocations for Room/KSP-sensitive variant tasks.
-- Unit tests and Android UI-test source compilation on normal push.
-- Connected emulator tests only on explicit manual workflow dispatch or a controlled verification run.
-- Push builds create and sign the release artifact; PR checks remain unsigned.
+- Keep separate Gradle invocations for Room/KSP-sensitive variant tasks.
+- Run unit tests, debug assembly and Android UI-test source compilation on every push and pull request.
+- Run release assembly/signing and connected emulator tests only when their independent manual workflow-dispatch inputs are selected.
+- Ordinary development pushes upload only the debug artifact.
 - Do not introduce simultaneous duplicate workflows for the same source change.
-- Do not rerun the full workflow repeatedly without inspecting the failed task/log and fixing the root cause.
+- Do not rerun a workflow repeatedly without inspecting the failed task/log and fixing the root cause.
 - Before a final signed build, run the relevant local/CI tests once against the exact final commit.
 - A green APK build does not mean an emulator UI test or physical-device test ran.
 

@@ -4,13 +4,16 @@
 
 - Added lifecycle-aware elapsed-time refresh. Persisted timestamps remain the source of truth; refresh runs only while the Activity is resumed and while a sleep/timed session is active.
 - Serialized active sleep/timed-activity session checks and inserts in SQLite write transactions; added store-reopen persistence instrumentation tests.
+- Replaced the fragile timed-activity split write with a durable pending marker and idempotent session-ID-keyed habit-progress reconciliation; added retry and legacy-schema-upgrade instrumentation tests.
+- Preserved timed-activity-to-habit-log source links in the Room shadow schema and importer; imports are blocked while a handoff is pending.
+- Split CI into fast push/PR validation and independent manual release-signing and emulator checkpoints.
 - Added a read-only Global Activity Centre inside History using live legacy-store records, with module, text-search and 7/30/90/365-day/all-time filters.
 - Added exact-ID 8-second Undo with confirmation for newly inserted calorie, body-weight and manually added completed sleep records; habit progress retains exact-ID Undo.
 - Bounded backup archive/manifest/database/preferences verification and reject unexpected/duplicate ZIP entries and size mismatches.
 - Added Activity Centre filter/builder/date-boundary tests, bounded habit-log query tests, and exact-ID wellness deletion tests.
 - Updated app version metadata to 0.4.3-dev (versionCode 6) and refreshed architecture, CI and project status documentation.
 
-**Important limitations:** Room remains a shadow migration target, not the live source of truth. Full Record Manager, Include/Exclude and atomic timed-session completion are not connected to live navigation until an external verified backup, disposable restore/import rehearsal and exact data parity pass on the installed device. Emulator UI execution and physical-device verification remain outstanding. This development build is not yet migration-certified or production-ready.
+**Important limitations:** Room remains a shadow migration target, not the live source of truth. Full Record Manager and Include/Exclude are not connected to live navigation until an external verified backup, disposable restore/import rehearsal and exact data parity pass on the installed device. The timed-session handoff is retry-safe in code but still needs emulator execution and physical-device interruption testing. This development build is not yet migration-certified or production-ready.
 
 **Validation:** Consult the GitHub Actions run for this commit. Unit-test success, signed artifact upload and device-level test execution must be reported separately.
 

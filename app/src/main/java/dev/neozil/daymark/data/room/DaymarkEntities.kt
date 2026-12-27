@@ -51,7 +51,8 @@ data class RoomHabitEntity(
     ],
     indices = [
         Index(value = ["log_date"]),
-        Index(value = ["habit_id", "log_date"])
+        Index(value = ["habit_id", "log_date"]),
+        Index(value = ["source_session_id"], unique = true)
     ]
 )
 data class RoomHabitLogEntity(
@@ -60,7 +61,8 @@ data class RoomHabitLogEntity(
     @ColumnInfo(name = "log_date") val logDate: String,
     @ColumnInfo(name = "amount") val amount: Int,
     @ColumnInfo(name = "logged_at") val loggedAt: Long,
-    @ColumnInfo(name = "included", defaultValue = "1") val included: Boolean = true
+    @ColumnInfo(name = "included", defaultValue = "1") val included: Boolean = true,
+    @ColumnInfo(name = "source_session_id") val sourceSessionId: String? = null
 )
 
 @Entity(

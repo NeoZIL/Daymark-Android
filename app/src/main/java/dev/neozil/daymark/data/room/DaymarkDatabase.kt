@@ -27,7 +27,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RoomMigrationIssueEntity::class,
         RoomAppPreferenceEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class DaymarkDatabase : RoomDatabase() {
@@ -59,7 +59,10 @@ object DaymarkDatabaseProvider {
                 context.applicationContext,
                 DaymarkDatabase::class.java,
                 DATABASE_NAME
-            ).addMigrations(DaymarkDatabaseMigrations.MIGRATION_1_2)
+            ).addMigrations(
+                DaymarkDatabaseMigrations.MIGRATION_1_2,
+                DaymarkDatabaseMigrations.MIGRATION_2_3
+            )
                 .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                 .build()
                 .also { instance = it }
@@ -88,6 +91,13 @@ object DaymarkDatabaseMigrations {
             database.execSQL("ALTER TABLE activity_sessions ADD COLUMN included INTEGER NOT NULL DEFAULT 1")
             database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_activity_sessions_habit_log_id ON activity_sessions(habit_log_id)")
             database.execSQL("ALTER TABLE wellness_entries ADD COLUMN included INTEGER NOT NULL DEFAULT 1")
+        }
+    }
+
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("ALTER TABLE habit_logs ADD COLUMN source_session_id TEXT")
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_habit_logs_source_session_id ON habit_logs(source_session_id)")
         }
     }
 }

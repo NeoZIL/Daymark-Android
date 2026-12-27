@@ -429,7 +429,7 @@ class LegacyRoomImporter(
 
         val habitDb = openReadOnly(app.getDatabasePath(databaseNames[0]))
         val (habits, logs) = habitDb.use { db ->
-            versions[databaseNames[0]] = requireSupportedVersion(db, databaseNames[0], 1..4)
+            versions[databaseNames[0]] = requireSupportedVersion(db, databaseNames[0], 1..5)
             val mappedHabits = db.rawQuery("SELECT * FROM habits ORDER BY id ASC", null).use { cursor ->
                 buildList {
                     while (cursor.moveToNext()) {
@@ -492,7 +492,8 @@ class LegacyRoomImporter(
                                 habitId = habitId,
                                 logDate = date,
                                 amount = amount,
-                                loggedAt = cursor.value("logged_at", 0L)
+                                loggedAt = cursor.value("logged_at", 0L),
+                                sourceSessionId = cursor.value("source_session_id", "").takeIf { it.isNotBlank() }
                             )
                         )
                     }
@@ -538,7 +539,25 @@ class LegacyRoomImporter(
         val activityDb = openReadOnly(app.getDatabasePath(databaseNames[2]))
         val activity = activityDb.use { db ->
             versions[databaseNames[2]] = requireSupportedVersion(db, databaseNames[2], 1..1)
+            versions[databaseNames[2]] = requireSupportedVersion(db, databaseNames[2], 1..2)
+            if (db.version >= 2) {
+                val pendingCount = db.rawQuery(
+                    "SELECT COUNT(*) FROM activity_sessions WHERE end_at IS NOT NULL AND progress_log_synced = 0",
+                    null
+                ).use { cursor -> cursor.moveToFirst(); cursor.getLong(0) }
+                if (pendingCount > 0L) {
+                    throw LegacyImportException(
+                        "One or more completed timed-session progress handoffs are pending. Reopen Daymark and allow synchronization to finish before creating a new verified backup."
+                    )
+                }
+            }
+            val logsBySourceSession = logs.filter { it.sourceSessionId != null }
+                .associateBy { it.sourceSessionId!! }
+            if (logsBySourceSession.size != logs.count { it.sourceSessionId != null }) {
+                throw LegacyImportException("Multiple habit-progress rows reference the same timed activity session.")
+            }
             val activeByHabit = mutableSetOf<String>()
+            val importedSessionIds = mutableSetOf<String>()
             db.rawQuery("SELECT * FROM activity_sessions ORDER BY id ASC", null).use { cursor ->
                 buildList {
                     while (cursor.moveToNext()) {
@@ -551,19 +570,31 @@ class LegacyRoomImporter(
                         if (end == null && !activeByHabit.add(habitId)) {
                             throw LegacyImportException("More than one active timer exists for a habit in the legacy store.")
                         }
+                        val sessionId = cursor.value("id", "")
+                        if (sessionId.isBlank() || !importedSessionIds.add(sessionId)) {
+                            throw LegacyImportException("A timed activity session is missing a unique stable ID.")
+                        }
+                        val linkedLog = logsBySourceSession[sessionId]
+                        if (linkedLog != null && (linkedLog.habitId != habitId || end == null)) {
+                            throw LegacyImportException("A timed activity session has an invalid linked habit-progress record.")
+                        }
                         add(
                             RoomActivitySessionEntity(
-                                id = cursor.value("id", ""),
+                                id = sessionId,
                                 habitId = habitId,
                                 type = cursor.value("type", "session"),
                                 startAt = start,
                                 endAt = end,
                                 note = cursor.value("note", ""),
-                                activeMarker = if (end == null) 1 else null
+                                activeMarker = if (end == null) 1 else null,
+                                habitLogId = linkedLog?.id
                             )
                         )
                     }
                 }
+            }
+            if (logsBySourceSession.keys.any { it !in importedSessionIds }) {
+                throw LegacyImportException("A habit-progress record references a timed activity session missing from the source database.")
             }
         }
 

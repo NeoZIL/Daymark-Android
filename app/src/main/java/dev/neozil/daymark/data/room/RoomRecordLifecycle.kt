@@ -256,7 +256,8 @@ class RoomRecordLifecycle(private val database: DaymarkDatabase) {
                     logDate = logDate,
                     amount = creditedMinutes,
                     loggedAt = endedAt,
-                    included = session.included
+                    included = session.included,
+                    sourceSessionId = session.id
                 )
             )
             val updated = database.activitySessions().update(

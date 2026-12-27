@@ -66,7 +66,10 @@ class DaymarkDatabaseMigrationTest {
             context,
             DaymarkDatabase::class.java,
             databaseName
-        ).addMigrations(DaymarkDatabaseMigrations.MIGRATION_1_2).build()
+        ).addMigrations(
+            DaymarkDatabaseMigrations.MIGRATION_1_2,
+            DaymarkDatabaseMigrations.MIGRATION_2_3
+        ).build()
     }
 
     @After
@@ -85,6 +88,7 @@ class DaymarkDatabaseMigrationTest {
         assertNotNull(log)
         assertEquals(15, log?.amount)
         assertTrue(log?.included == true)
+        assertNull(log?.sourceSessionId)
 
         val sleep = database.sleepSessions().getAll().single()
         assertEquals(201L, sleep.id)
