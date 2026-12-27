@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 
 @Dao
 interface RoomHabitDao {
@@ -28,6 +29,21 @@ interface RoomHabitLogDao {
     @Query("SELECT * FROM habit_logs WHERE habit_id = :habitId ORDER BY log_date ASC, logged_at ASC, id ASC")
     suspend fun getForHabit(habitId: String): List<RoomHabitLogEntity>
 
+    @Query("SELECT * FROM habit_logs WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): RoomHabitLogEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(row: RoomHabitLogEntity): Long
+
+    @Update
+    suspend fun update(row: RoomHabitLogEntity): Int
+
+    @Query("UPDATE habit_logs SET included = :included WHERE id = :id")
+    suspend fun setIncluded(id: Long, included: Boolean): Int
+
+    @Query("DELETE FROM habit_logs WHERE id = :id")
+    suspend fun deleteById(id: Long): Int
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(rows: List<RoomHabitLogEntity>)
 
@@ -39,6 +55,18 @@ interface RoomHabitLogDao {
 interface RoomSleepSessionDao {
     @Query("SELECT * FROM sleep_sessions ORDER BY start_at ASC, id ASC")
     suspend fun getAll(): List<RoomSleepSessionEntity>
+
+    @Query("SELECT * FROM sleep_sessions WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): RoomSleepSessionEntity?
+
+    @Update
+    suspend fun update(row: RoomSleepSessionEntity): Int
+
+    @Query("UPDATE sleep_sessions SET included = :included WHERE id = :id")
+    suspend fun setIncluded(id: Long, included: Boolean): Int
+
+    @Query("DELETE FROM sleep_sessions WHERE id = :id")
+    suspend fun deleteById(id: Long): Int
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(rows: List<RoomSleepSessionEntity>)
@@ -55,6 +83,21 @@ interface RoomActivitySessionDao {
     @Query("SELECT * FROM activity_sessions ORDER BY start_at ASC, id ASC")
     suspend fun getAll(): List<RoomActivitySessionEntity>
 
+    @Query("SELECT * FROM activity_sessions WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): RoomActivitySessionEntity?
+
+    @Update
+    suspend fun update(row: RoomActivitySessionEntity): Int
+
+    @Query("UPDATE activity_sessions SET included = :included WHERE id = :id")
+    suspend fun setIncluded(id: String, included: Boolean): Int
+
+    @Query("UPDATE activity_sessions SET habit_log_id = NULL WHERE habit_log_id = :logId")
+    suspend fun clearHabitLogLink(logId: Long): Int
+
+    @Query("DELETE FROM activity_sessions WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(rows: List<RoomActivitySessionEntity>)
 
@@ -69,6 +112,18 @@ interface RoomActivitySessionDao {
 interface RoomWellnessDao {
     @Query("SELECT * FROM wellness_entries ORDER BY log_date ASC, logged_at ASC, id ASC")
     suspend fun getAll(): List<RoomWellnessEntryEntity>
+
+    @Query("SELECT * FROM wellness_entries WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): RoomWellnessEntryEntity?
+
+    @Update
+    suspend fun update(row: RoomWellnessEntryEntity): Int
+
+    @Query("UPDATE wellness_entries SET included = :included WHERE id = :id")
+    suspend fun setIncluded(id: Long, included: Boolean): Int
+
+    @Query("DELETE FROM wellness_entries WHERE id = :id")
+    suspend fun deleteById(id: Long): Int
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(rows: List<RoomWellnessEntryEntity>)
