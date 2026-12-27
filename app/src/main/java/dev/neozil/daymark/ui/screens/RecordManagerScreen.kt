@@ -264,12 +264,6 @@ private fun RecordEditDialog(
     )
 }
 
-private enum class RecordVisibilityFilter(val key: String, val label: String) {
-    ALL("all", "All"),
-    INCLUDED("included", "Included"),
-    EXCLUDED("excluded", "Excluded")
-}
-
 /**
  * Shared presentation for module record lists and the History Activity Centre.
  * Include and Exclude controls remain visible together. Active timers cannot be
@@ -289,6 +283,8 @@ fun RecordManagerScreen(
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     var filterKey by rememberSaveable { mutableStateOf(RecordVisibilityFilter.ALL.key) }
+    var fromDateText by rememberSaveable { mutableStateOf("") }
+    var toDateText by rememberSaveable { mutableStateOf("") }
     var newestFirst by rememberSaveable { mutableStateOf(true) }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var deleteCandidate by remember { mutableStateOf<ManagedRecordItem?>(null) }
@@ -304,23 +300,21 @@ fun RecordManagerScreen(
         RoomDuplicateDetector.findSuggestions(records)
     }.filterNot { it.stableKey in dismissedDuplicateKeys }
 
-    val visibleRecords = remember(records, search, filter, newestFirst) {
-        val filtered = records.asSequence()
-            .filter { record ->
-                when (filter) {
-                    RecordVisibilityFilter.ALL -> true
-                    RecordVisibilityFilter.INCLUDED -> record.included
-                    RecordVisibilityFilter.EXCLUDED -> !record.included
-                }
-            }
-            .filter { it.searchableText.contains(search.trim(), ignoreCase = true) }
-        if (newestFirst) {
-            filtered.sortedWith(compareByDescending<ManagedRecordItem> { it.sortTimestamp }.thenBy { it.stableKey })
-                .toList()
-        } else {
-            filtered.sortedWith(compareBy<ManagedRecordItem> { it.sortTimestamp }.thenBy { it.stableKey })
-                .toList()
-        }
+    val parsedDateRange = remember(fromDateText, toDateText) {
+        parseRecordDateRange(fromDateText, toDateText)
+    }
+    val dateRange = (parsedDateRange as? RecordDateRangeInput.Valid)?.range
+    val dateRangeError = (parsedDateRange as? RecordDateRangeInput.Invalid)?.message
+    val recordSummary = remember(records) { summarizeManagedRecords(records) }
+
+    val visibleRecords = remember(records, search, filter, newestFirst, dateRange) {
+        filterManagedRecords(
+            records = records,
+            search = search,
+            visibility = filter,
+            dateRange = dateRange,
+            newestFirst = newestFirst
+        )
     }
     // Selection is scoped to the currently visible result set; changing a search or filter
     // cannot leave hidden records inside a later bulk action.
@@ -382,8 +376,53 @@ fun RecordManagerScreen(
             }
         }
         Text(
-            "${visibleRecords.size} records",
+            "${recordSummary.total} records · ${recordSummary.included} included · ${recordSummary.excluded} excluded",
             style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = fromDateText,
+                onValueChange = {
+                    fromDateText = it
+                    selectedKeys = emptySet()
+                },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("From · YYYY-MM-DD") }
+            )
+            OutlinedTextField(
+                value = toDateText,
+                onValueChange = {
+                    toDateText = it
+                    selectedKeys = emptySet()
+                },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("To · YYYY-MM-DD") }
+            )
+            if (fromDateText.isNotBlank() || toDateText.isNotBlank()) {
+                TextButton(onClick = {
+                    fromDateText = ""
+                    toDateText = ""
+                    selectedKeys = emptySet()
+                }) { Text("Clear") }
+            }
+        }
+        dateRangeError?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+        Text(
+            "Showing ${visibleRecords.size} records",
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         duplicateSuggestions.take(3).forEach { suggestion ->
