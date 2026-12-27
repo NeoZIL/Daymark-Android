@@ -95,7 +95,7 @@ class DaymarkDatabaseMigrationTest {
         assertTrue(activity?.included == true)
         assertNull(activity?.habitLogId)
 
-        val wellness = database.wellness().getAll().single()
+        val wellness = database.wellnessEntries().getAll().single()
         assertEquals(301L, wellness.id)
         assertTrue(wellness.included)
     }
