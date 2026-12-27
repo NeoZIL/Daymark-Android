@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import dev.neozil.daymark.data.room.ManagedRecordItem
 import dev.neozil.daymark.data.room.ManagedRecordEdit
+import dev.neozil.daymark.data.room.RoomDuplicateDetector
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -278,8 +279,13 @@ fun RecordManagerScreen(
     var editCandidate by remember { mutableStateOf<ManagedRecordItem?>(null) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showBulkDeleteConfirmation by remember { mutableStateOf(false) }
+    var dismissedDuplicateKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     val filter = RecordVisibilityFilter.entries.firstOrNull { it.key == filterKey }
         ?: RecordVisibilityFilter.ALL
+
+    val duplicateSuggestions = remember(records) {
+        RoomDuplicateDetector.findSuggestions(records)
+    }.filterNot { it.stableKey in dismissedDuplicateKeys }
 
     val selectedRecords = remember(records, selectedKeys) {
         records.filter { it.stableKey in selectedKeys }
@@ -341,6 +347,32 @@ fun RecordManagerScreen(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        duplicateSuggestions.take(3).forEach { suggestion ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(11.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(suggestion.title, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        suggestion.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(
+                        onClick = {
+                            // "Keep both" dismisses only this hint; it never changes either record.
+                            dismissedDuplicateKeys = dismissedDuplicateKeys + suggestion.stableKey
+                        }
+                    ) { Text("Keep both") }
+                }
+            }
+        }
+
         if (selectedRecords.isNotEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
