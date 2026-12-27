@@ -86,6 +86,7 @@ object DaymarkDatabaseMigrations {
             database.execSQL("ALTER TABLE sleep_sessions ADD COLUMN included INTEGER NOT NULL DEFAULT 1")
             database.execSQL("ALTER TABLE activity_sessions ADD COLUMN habit_log_id INTEGER")
             database.execSQL("ALTER TABLE activity_sessions ADD COLUMN included INTEGER NOT NULL DEFAULT 1")
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_activity_sessions_habit_log_id ON activity_sessions(habit_log_id)")
             database.execSQL("ALTER TABLE wellness_entries ADD COLUMN included INTEGER NOT NULL DEFAULT 1")
         }
     }
