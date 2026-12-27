@@ -1,0 +1,90 @@
+package dev.neozil.daymark.data.room
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class RoomManagedRecordRepositoryTest {
+    private lateinit var database: DaymarkDatabase
+    private lateinit var repository: RoomManagedRecordRepository
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, DaymarkDatabase::class.java)
+            .allowMainThreadQueries().build()
+        repository = RoomManagedRecordRepository(database)
+    }
+
+    @After
+    fun tearDown() { database.close() }
+
+    @Test
+    fun activityCompletionReleasesMarkerForNextSession() = runBlocking {
+        database.habits().insertAll(listOf(habit()))
+        database.activitySessions().insertAll(listOf(
+            RoomActivitySessionEntity("one", "reading", "reading", 1_000L, null, "", 1)
+        ))
+        val completed = RoomRecordLifecycle(database).finishActivitySession("one", 121_000L, "2026-12-27")
+        assertNotNull(completed)
+        assertEquals(null, database.activitySessions().getById("one")?.activeMarker)
+
+        database.activitySessions().insertAll(listOf(
+            RoomActivitySessionEntity("two", "reading", "reading", 130_000L, null, "", 1)
+        ))
+        assertNotNull(RoomRecordLifecycle(database).finishActivitySession("two", 190_000L, "2026-12-27"))
+        assertEquals(2L, database.habitLogs().count())
+    }
+
+    @Test
+    fun repositoryReturnsExcludedRowsAndFiltersByModule() = runBlocking {
+        database.habits().insertAll(listOf(habit()))
+        database.habitLogs().insertAll(listOf(
+            RoomHabitLogEntity(1L, "reading", "2026-12-27", 3, 100L),
+            RoomHabitLogEntity(2L, "reading", "2026-12-27", 5, 200L, included = false)
+        ))
+        database.wellnessEntries().insertAll(listOf(
+            RoomWellnessEntryEntity(3L, "CALORIE_INTAKE", "2026-12-27", 450.0, "kcal", "", 300L)
+        ))
+
+        val all = repository.getRecords()
+        assertEquals(3, all.size)
+        assertEquals(2, repository.getRecords(ManagedRecordModule.HABIT_PROGRESS).size)
+        assertTrue(all.any { it.reference == ManagedRecordReference.HabitLog(2L) && !it.included })
+        assertEquals(1, repository.getRecords(ManagedRecordModule.CALORIES).size)
+    }
+
+    @Test
+    fun includeAndExcludeKeepRecordVisibleAndChangeOnlyItsCalculationState() = runBlocking {
+        database.habits().insertAll(listOf(habit()))
+        database.habitLogs().insertAll(listOf(
+            RoomHabitLogEntity(10L, "reading", "2026-12-27", 4, 100L, included = false)
+        ))
+        val reference = ManagedRecordReference.HabitLog(10L)
+        assertEquals(0, RoomIncludedRecordCalculator(database).habitTotalsForDate("2026-12-27").size)
+        assertTrue(repository.setIncluded(reference, true))
+        assertEquals(4, RoomIncludedRecordCalculator(database).habitTotalsForDate("2026-12-27")["reading"])
+        assertTrue(repository.setIncluded(reference, false))
+        assertEquals(0, RoomIncludedRecordCalculator(database).habitTotalsForDate("2026-12-27").size)
+        assertNotNull(database.habitLogs().getById(10L))
+    }
+
+    private fun habit() = RoomHabitEntity(
+        id = "reading", title = "Reading", category = "Personal", kind = "count",
+        target = 30, unit = "minutes", quickAdds = "1", iconKey = "book",
+        accentColor = 0xFF5A58C9L, tintColor = 0xFFE6E6FFL, createdOn = "2026-12-27",
+        archived = 0, sortOrder = 0, trackingMode = "counter", goalEnabled = 1,
+        dailyGoalEnabled = 1, scheduleDays = "1,2,3,4,5,6,7", widgetLayout = "expressive",
+        widgetRows = 1f, widgetColumns = 1, progressStyle = "dotted_ring", measurementFrequency = "daily"
+    )
+}
