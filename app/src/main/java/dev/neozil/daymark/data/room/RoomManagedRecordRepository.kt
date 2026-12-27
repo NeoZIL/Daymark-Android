@@ -23,6 +23,7 @@ data class ManagedRecordItem(
     val sortTimestamp: Long,
     val included: Boolean,
     val active: Boolean,
+    val editData: ManagedRecordEdit?,
     val canEdit: Boolean = true
 ) {
     val searchableText: String
@@ -58,7 +59,8 @@ class RoomManagedRecordRepository(private val database: DaymarkDatabase) {
                         date = log.logDate,
                         sortTimestamp = log.loggedAt,
                         included = log.included,
-                        active = false
+                        active = false,
+                        editData = ManagedRecordEdit.HabitProgress(log.logDate, log.amount)
                     )
                 }
             }
@@ -82,7 +84,10 @@ class RoomManagedRecordRepository(private val database: DaymarkDatabase) {
                         date = dateLabel(dateTimestamp),
                         sortTimestamp = session.startAt,
                         included = session.included,
-                        active = session.endAt == null
+                        active = session.endAt == null,
+                        editData = session.endAt?.let {
+                            ManagedRecordEdit.SleepSession(session.startAt, it, session.kind)
+                        }
                     )
                 }
             }
@@ -106,7 +111,16 @@ class RoomManagedRecordRepository(private val database: DaymarkDatabase) {
                         date = dateLabel(session.startAt),
                         sortTimestamp = session.startAt,
                         included = session.included,
-                        active = session.endAt == null
+                        active = session.endAt == null,
+                        editData = session.endAt?.let {
+                            ManagedRecordEdit.ActivitySession(
+                                session.startAt,
+                                it,
+                                session.note,
+                                java.time.Instant.ofEpochMilli(it)
+                                    .atZone(ZoneId.systemDefault()).toLocalDate().toString()
+                            )
+                        }
                     )
                 }
             }
@@ -132,7 +146,10 @@ class RoomManagedRecordRepository(private val database: DaymarkDatabase) {
                         date = entry.logDate,
                         sortTimestamp = entry.loggedAt,
                         included = entry.included,
-                        active = false
+                        active = false,
+                        editData = ManagedRecordEdit.WellnessEntry(
+                            entry.logDate, entry.value, entry.unit, entry.note
+                        )
                     )
                 }
             }

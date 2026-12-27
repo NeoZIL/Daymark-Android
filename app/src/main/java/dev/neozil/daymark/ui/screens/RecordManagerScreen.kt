@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -18,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +31,222 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import dev.neozil.daymark.data.room.ManagedRecordItem
+import dev.neozil.daymark.data.room.ManagedRecordEdit
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private val recordEditorDateTimeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+private fun formatRecordEditorDateTime(timestamp: Long): String =
+    LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(timestamp), ZoneId.systemDefault())
+        .format(recordEditorDateTimeFormat)
+
+private fun parseRecordEditorDateTime(value: String): Long? = runCatching {
+    LocalDateTime.parse(value.trim(), recordEditorDateTimeFormat)
+        .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+}.getOrNull()
+
+@Composable
+private fun RecordEditDialog(
+    record: ManagedRecordItem,
+    onDismiss: () -> Unit,
+    onSave: (ManagedRecordEdit) -> Unit
+) {
+    val initial = record.editData ?: return
+    var date by rememberSaveable(record.stableKey) {
+        mutableStateOf(when (initial) {
+            is ManagedRecordEdit.HabitProgress -> initial.date
+            is ManagedRecordEdit.ActivitySession -> initial.logDate
+            is ManagedRecordEdit.WellnessEntry -> initial.date
+            is ManagedRecordEdit.SleepSession -> ""
+        })
+    }
+    var amount by rememberSaveable(record.stableKey) {
+        mutableStateOf((initial as? ManagedRecordEdit.HabitProgress)?.amount?.toString().orEmpty())
+    }
+    var value by rememberSaveable(record.stableKey) {
+        mutableStateOf((initial as? ManagedRecordEdit.WellnessEntry)?.value?.toString().orEmpty())
+    }
+    var unit by rememberSaveable(record.stableKey) {
+        mutableStateOf((initial as? ManagedRecordEdit.WellnessEntry)?.unit.orEmpty())
+    }
+    var note by rememberSaveable(record.stableKey) {
+        mutableStateOf(when (initial) {
+            is ManagedRecordEdit.ActivitySession -> initial.note
+            is ManagedRecordEdit.WellnessEntry -> initial.note
+            else -> ""
+        })
+    }
+    var start by rememberSaveable(record.stableKey) {
+        mutableStateOf(when (initial) {
+            is ManagedRecordEdit.SleepSession -> formatRecordEditorDateTime(initial.startAt)
+            is ManagedRecordEdit.ActivitySession -> formatRecordEditorDateTime(initial.startAt)
+            else -> ""
+        })
+    }
+    var end by rememberSaveable(record.stableKey) {
+        mutableStateOf(when (initial) {
+            is ManagedRecordEdit.SleepSession -> formatRecordEditorDateTime(initial.endAt)
+            is ManagedRecordEdit.ActivitySession -> formatRecordEditorDateTime(initial.endAt)
+            else -> ""
+        })
+    }
+    var sleepKind by rememberSaveable(record.stableKey) {
+        mutableStateOf((initial as? ManagedRecordEdit.SleepSession)?.kind ?: "NIGHT_SLEEP")
+    }
+    var error by rememberSaveable(record.stableKey) { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit ${record.title}") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                when (initial) {
+                    is ManagedRecordEdit.HabitProgress -> {
+                        OutlinedTextField(
+                            value = amount, onValueChange = { amount = it.filter(Char::isDigit) },
+                            label = { Text("Amount") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = date, onValueChange = { date = it },
+                            label = { Text("Date · yyyy-MM-dd") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    is ManagedRecordEdit.SleepSession -> {
+                        OutlinedTextField(
+                            value = start, onValueChange = { start = it },
+                            label = { Text("Start · yyyy-MM-dd HH:mm") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = end, onValueChange = { end = it },
+                            label = { Text("End · yyyy-MM-dd HH:mm") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = sleepKind == "NIGHT_SLEEP",
+                                onClick = { sleepKind = "NIGHT_SLEEP" },
+                                label = { Text("Night sleep") }
+                            )
+                            FilterChip(
+                                selected = sleepKind == "NAP",
+                                onClick = { sleepKind = "NAP" },
+                                label = { Text("Nap / rest") }
+                            )
+                        }
+                    }
+                    is ManagedRecordEdit.ActivitySession -> {
+                        OutlinedTextField(
+                            value = start, onValueChange = { start = it },
+                            label = { Text("Start · yyyy-MM-dd HH:mm") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = end, onValueChange = { end = it },
+                            label = { Text("End · yyyy-MM-dd HH:mm") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = date, onValueChange = { date = it },
+                            label = { Text("Progress date · yyyy-MM-dd") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = note, onValueChange = { note = it },
+                            label = { Text("Note") }, modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    is ManagedRecordEdit.WellnessEntry -> {
+                        OutlinedTextField(
+                            value = date, onValueChange = { date = it },
+                            label = { Text("Date · yyyy-MM-dd") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = value, onValueChange = { value = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Value") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (record.module == dev.neozil.daymark.data.room.ManagedRecordModule.BODY_WEIGHT) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("kg", "lb").forEach { candidate ->
+                                    FilterChip(
+                                        selected = unit == candidate,
+                                        onClick = { unit = candidate },
+                                        label = { Text(candidate) }
+                                    )
+                                }
+                            }
+                        }
+                        if (record.module == dev.neozil.daymark.data.room.ManagedRecordModule.CALORIES) {
+                            Text("Unit: kcal", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (record.module == dev.neozil.daymark.data.room.ManagedRecordModule.CALORIES) {
+                            OutlinedTextField(
+                                value = note, onValueChange = { note = it },
+                                label = { Text("Note") }, modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val result = runCatching {
+                    when (initial) {
+                        is ManagedRecordEdit.HabitProgress -> {
+                            LocalDate.parse(date)
+                            ManagedRecordEdit.HabitProgress(date, amount.toInt().also {
+                                require(it > 0) { "Amount must be greater than zero." }
+                            })
+                        }
+                        is ManagedRecordEdit.SleepSession -> {
+                            val startAt = parseRecordEditorDateTime(start)
+                                ?: error("Enter a valid start date and time.")
+                            val endAt = parseRecordEditorDateTime(end)
+                                ?: error("Enter a valid end date and time.")
+                            require(endAt - startAt >= 60_000L) { "A completed session must last at least one minute." }
+                            ManagedRecordEdit.SleepSession(startAt, endAt, sleepKind)
+                        }
+                        is ManagedRecordEdit.ActivitySession -> {
+                            val startAt = parseRecordEditorDateTime(start)
+                                ?: error("Enter a valid start date and time.")
+                            val endAt = parseRecordEditorDateTime(end)
+                                ?: error("Enter a valid end date and time.")
+                            LocalDate.parse(date)
+                            require(endAt - startAt >= 60_000L) { "A completed session must last at least one minute." }
+                            ManagedRecordEdit.ActivitySession(startAt, endAt, note, date)
+                        }
+                        is ManagedRecordEdit.WellnessEntry -> {
+                            LocalDate.parse(date)
+                            val numericValue = value.toDouble()
+                            require(numericValue.isFinite() && numericValue > 0.0) { "Value must be greater than zero." }
+                            val validatedUnit = if (record.module == dev.neozil.daymark.data.room.ManagedRecordModule.CALORIES) "kcal" else unit
+                            ManagedRecordEdit.WellnessEntry(date, numericValue, validatedUnit, note)
+                        }
+                    }
+                }
+                result.onSuccess(onSave).onFailure { error = it.message ?: "Check the entered values." }
+            }) { Text("Save changes") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
 
 private enum class RecordVisibilityFilter(val key: String, val label: String) {
     ALL("all", "All"),
@@ -46,7 +265,7 @@ fun RecordManagerScreen(
     subtitle: String,
     records: List<ManagedRecordItem>,
     onSetIncluded: (ManagedRecordItem, Boolean) -> Unit,
-    onEdit: (ManagedRecordItem) -> Unit,
+    onEdit: (ManagedRecordItem, ManagedRecordEdit) -> Unit,
     onDelete: (ManagedRecordItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -54,6 +273,7 @@ fun RecordManagerScreen(
     var filterKey by rememberSaveable { mutableStateOf(RecordVisibilityFilter.ALL.key) }
     var newestFirst by rememberSaveable { mutableStateOf(true) }
     var deleteCandidate by remember { mutableStateOf<ManagedRecordItem?>(null) }
+    var editCandidate by remember { mutableStateOf<ManagedRecordItem?>(null) }
     val filter = RecordVisibilityFilter.entries.firstOrNull { it.key == filterKey }
         ?: RecordVisibilityFilter.ALL
 
@@ -176,8 +396,8 @@ fun RecordManagerScreen(
                                 )
                                 Spacer(Modifier.weight(1f))
                                 TextButton(
-                                    enabled = record.canEdit && !record.active,
-                                    onClick = { onEdit(record) }
+                                    enabled = record.canEdit && !record.active && record.editData != null,
+                                    onClick = { editCandidate = record }
                                 ) { Text("Edit") }
                                 TextButton(
                                     enabled = !record.active,
@@ -189,6 +409,18 @@ fun RecordManagerScreen(
                 }
             }
         }
+    }
+
+
+    editCandidate?.let { record ->
+        RecordEditDialog(
+            record = record,
+            onDismiss = { editCandidate = null },
+            onSave = { change ->
+                onEdit(record, change)
+                editCandidate = null
+            }
+        )
     }
 
     deleteCandidate?.let { record ->
