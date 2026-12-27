@@ -13,7 +13,10 @@ import dev.neozil.daymark.core.HabitRecord
  * Small offline-first store. Each tap is an immutable dated log entry;
  * totals and history are derived from those entries rather than UI state.
  */
-class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+class HabitStore(
+    context: Context,
+    databaseName: String = DATABASE_NAME
+) : SQLiteOpenHelper(context, databaseName, null, DATABASE_VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -189,7 +192,8 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
         }
     }
 
-    fun addLog(habitId: String, date: String, amount: Int) {
+    /** Saves one immutable progress row and returns its exact database ID. */
+    fun addLog(habitId: String, date: String, amount: Int): Long {
         require(amount > 0) { "Progress amount must be positive." }
         val values = ContentValues().apply {
             put("habit_id", habitId)
@@ -197,7 +201,13 @@ class HabitStore(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, nu
             put("amount", amount)
             put("logged_at", System.currentTimeMillis())
         }
-        writableDatabase.insertOrThrow("habit_logs", null, values)
+        return writableDatabase.insertOrThrow("habit_logs", null, values)
+    }
+
+    /** Delete exactly one saved progress row; never infer a target from recency. */
+    fun undoLogById(logId: Long): Boolean {
+        if (logId <= 0L) return false
+        return writableDatabase.delete("habit_logs", "id = ?", arrayOf(logId.toString())) == 1
     }
 
     fun undoLastLog(habitId: String, date: String): Boolean {
