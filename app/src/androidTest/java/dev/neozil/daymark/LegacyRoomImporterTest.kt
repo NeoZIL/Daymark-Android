@@ -181,6 +181,62 @@ class LegacyRoomImporterTest {
         }
     }
 
+    @Test
+    fun pendingProgressHandoffBlocksShadowImportWithoutPartialRecords() = runBlocking {
+        val root = File(
+            composeRule.activity.cacheDir,
+            "legacy-room-pending-fixture-${System.currentTimeMillis()}"
+        ).apply { mkdirs() }
+        val context = FixtureContext(composeRule.activity, root)
+        try {
+            context.getSharedPreferences("daymark_preferences", Context.MODE_PRIVATE)
+                .edit().clear().putBoolean("appearance_dark", false).commit()
+
+            createHabitDatabase(context.getDatabasePath("daymark.db"), withSessionLink = true)
+            createSleepDatabase(context.getDatabasePath("daymark_sleep.db"))
+            createActivityDatabase(
+                context.getDatabasePath("daymark_activity_sessions.db"),
+                withProgressOutbox = true,
+                progressSynced = false
+            )
+            createWellnessDatabase(context.getDatabasePath("daymark_wellness.db"))
+
+            val archive = LegacyBackupManager.createVerifiedArchive(context)
+            val externalBackup = File(root, "external/pending-session.daymarkbackup").apply {
+                parentFile?.mkdirs()
+            }
+            archive.copyTo(externalBackup, overwrite = true)
+            archive.delete()
+
+            val fingerprint = LegacyBackupManager.currentSourceFingerprint(context)
+            val archiveHash = sha256(externalBackup)
+            val backupUri = Uri.fromFile(externalBackup)
+            context.getSharedPreferences("daymark_preferences", Context.MODE_PRIVATE)
+                .edit()
+                .putLong("data_last_verified_backup_at", System.currentTimeMillis())
+                .putString("data_last_verified_backup_source_fingerprint", fingerprint)
+                .putString("data_last_verified_backup_archive_sha256", archiveHash)
+                .putString("data_last_verified_backup_uri", backupUri.toString())
+                .putBoolean("data_last_verified_backup_uri_read_persisted", true)
+                .commit()
+
+            val target = DaymarkDatabaseProvider.createInMemory(context)
+            try {
+                val failure = runCatching {
+                    LegacyRoomImporter(context, target).importAfterVerifiedBackup()
+                }.exceptionOrNull()
+                assertTrue(failure?.message.orEmpty().contains("progress handoffs are pending"))
+                assertTrue(target.habits().getAll().isEmpty())
+                assertTrue(target.habitLogs().getAll().isEmpty())
+                assertTrue(target.activitySessions().getAll().isEmpty())
+            } finally {
+                target.close()
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun createHabitDatabase(file: File, withSessionLink: Boolean = false) {
         file.parentFile?.mkdirs()
         val db = SQLiteDatabase.openOrCreateDatabase(file, null)
@@ -284,7 +340,8 @@ class LegacyRoomImporterTest {
 
     private fun createActivityDatabase(
         file: File,
-        withProgressOutbox: Boolean = false
+        withProgressOutbox: Boolean = false,
+        progressSynced: Boolean = true
     ) {
         val db = SQLiteDatabase.openOrCreateDatabase(file, null)
         try {
@@ -306,7 +363,7 @@ class LegacyRoomImporterTest {
                     put("end_at", end)
                     put("note", "fixture")
                     if (withProgressOutbox) {
-                        put("progress_log_synced", 1)
+                        put("progress_log_synced", if (progressSynced) 1 else 0)
                         put("progress_log_date", "2026-12-26")
                     }
                 }
