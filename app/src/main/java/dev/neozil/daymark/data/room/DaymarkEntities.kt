@@ -55,11 +55,12 @@ data class RoomHabitEntity(
     ]
 )
 data class RoomHabitLogEntity(
-    @PrimaryKey(autoGenerate = false) val id: Long,
+    @PrimaryKey(autoGenerate = true) val id: Long,
     @ColumnInfo(name = "habit_id") val habitId: String,
     @ColumnInfo(name = "log_date") val logDate: String,
     @ColumnInfo(name = "amount") val amount: Int,
-    @ColumnInfo(name = "logged_at") val loggedAt: Long
+    @ColumnInfo(name = "logged_at") val loggedAt: Long,
+    @ColumnInfo(name = "included", defaultValue = "1") val included: Boolean = true
 )
 
 @Entity(
@@ -76,7 +77,8 @@ data class RoomSleepSessionEntity(
     @ColumnInfo(name = "end_at") val endAt: Long?,
     @ColumnInfo(name = "kind") val kind: String,
     @ColumnInfo(name = "kind_manual") val kindManual: Int,
-    @ColumnInfo(name = "active_marker") val activeMarker: Int?
+    @ColumnInfo(name = "active_marker") val activeMarker: Int?,
+    @ColumnInfo(name = "included", defaultValue = "1") val included: Boolean = true
 )
 
 @Entity(
@@ -94,7 +96,9 @@ data class RoomActivitySessionEntity(
     @ColumnInfo(name = "start_at") val startAt: Long,
     @ColumnInfo(name = "end_at") val endAt: Long?,
     @ColumnInfo(name = "note") val note: String,
-    @ColumnInfo(name = "active_marker") val activeMarker: Int?
+    @ColumnInfo(name = "active_marker") val activeMarker: Int?,
+    @ColumnInfo(name = "habit_log_id") val habitLogId: Long? = null,
+    @ColumnInfo(name = "included", defaultValue = "1") val included: Boolean = true
 )
 
 @Entity(
@@ -108,7 +112,8 @@ data class RoomWellnessEntryEntity(
     @ColumnInfo(name = "value") val value: Double,
     @ColumnInfo(name = "unit") val unit: String,
     @ColumnInfo(name = "note") val note: String,
-    @ColumnInfo(name = "logged_at") val loggedAt: Long
+    @ColumnInfo(name = "logged_at") val loggedAt: Long,
+    @ColumnInfo(name = "included", defaultValue = "1") val included: Boolean = true
 )
 
 @Entity(tableName = "saved_palettes", indices = [Index(value = ["name"])])
