@@ -39,7 +39,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal enum class ActivityCentreCategory(val label: String) {
+enum class ActivityCentreCategory(val label: String) {
     ALL("All"),
     HABITS("Habits"),
     SLEEP("Sleep"),
@@ -48,7 +48,7 @@ internal enum class ActivityCentreCategory(val label: String) {
     BODY_WEIGHT("Weight")
 }
 
-internal data class ActivityCentreItem(
+data class ActivityCentreItem(
     val id: String,
     val category: ActivityCentreCategory,
     val title: String,

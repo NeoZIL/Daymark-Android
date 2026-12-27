@@ -58,6 +58,23 @@ class HabitStoreUndoTest {
     }
 
     @Test
+    fun rangeReaderReturnsOnlyRequestedDatesNewestFirstAndHonoursLimit() {
+        val olderDateId = store.addLog("undo-test-habit", "2026-12-26", 1)
+        val firstRequestedId = store.addLog("undo-test-habit", "2026-12-27", 2)
+        val secondRequestedId = store.addLog("undo-test-habit", "2026-12-28", 3)
+
+        val ranged = store.getLogsForRange("2026-12-27", "2026-12-28")
+        assertEquals(listOf(secondRequestedId, firstRequestedId), ranged.map { it.id })
+        assertTrue(ranged.none { it.id == olderDateId })
+
+        assertEquals(
+            listOf(secondRequestedId),
+            store.getLogsForRange("2026-12-27", "2026-12-28", limit = 1).map { it.id }
+        )
+        assertTrue(store.getLogsForRange("2026-12-29", "2026-12-30").isEmpty())
+    }
+
+    @Test
     fun missingIdDoesNotChangeAnySavedProgress() {
         val date = "2026-12-27"
         val savedId = store.addLog("undo-test-habit", date, 5)

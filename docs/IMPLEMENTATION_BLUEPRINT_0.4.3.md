@@ -709,7 +709,7 @@ If a test cannot be executed, say so and leave the item unverified. Never infer 
 | Bulk actions | Implemented | Room repository provides transactional bulk Include/Exclude and permanent delete with filtered-selection scoping. |
 | Change/activity history | Not started | New scope; deletion must not create hidden recoverable copies. |
 | Duplicate suggestions | Implemented | Non-destructive duplicate detector and UI suggestions include a Keep both action. |
-| Global Activity Centre inside History | In progress | Read-only cross-module Activity Centre is wired into the existing History destination from live legacy stores, with module filters and search. Full record actions remain gated on safe canonical-store cutover; UI/runtime verification is pending. |
+| Global Activity Centre inside History | In progress | Read-only cross-module Activity Centre is wired into the existing History destination from live legacy stores, with module filters and search. Builder, filter and bounded range-reader tests added; CI verification is pending. Full record actions remain gated on safe canonical-store cutover. |
 | Remove only two Sleep Settings input fields | Implemented | Both requested inputs have been removed; stored preference keys and other sleep settings remain intact. |
 | Real-device backup and restore rehearsal | Blocked | Requires the user's actual installed data and a verified external backup. |
 | 0.4.3 implementation phases | In progress | User approved implementation on 27 December 2026; work is proceeding on the dedicated branch. |

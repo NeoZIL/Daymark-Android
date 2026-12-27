@@ -321,7 +321,10 @@ fun CalendarScreen(
     Column(modifier = modifier.fillMaxSize().padding(horizontal = DaymarkSpacing.pageHorizontal)) {
         Spacer(Modifier.height(DaymarkSpacing.pageTop))
         Text("Your history", style = MaterialTheme.typography.headlineLarge)
-        Text("Every logged step, saved by date", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            if (showActivityCentre) "Your activity across modules" else "Every logged step, saved by date",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(DaymarkSpacing.section))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
