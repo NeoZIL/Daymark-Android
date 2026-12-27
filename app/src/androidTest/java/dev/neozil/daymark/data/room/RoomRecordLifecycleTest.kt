@@ -121,6 +121,15 @@ class RoomRecordLifecycleTest {
         assertFalse(database.activitySessions().getById("active-session")!!.included)
         assertFalse(database.habitLogs().getById(completed.habitLogId)!!.included)
 
+        val unrelatedLogId = database.habitLogs().insert(
+            RoomHabitLogEntity(
+                id = 0L,
+                habitId = "reading",
+                logDate = "2026-12-27",
+                amount = 7,
+                loggedAt = 182_000L
+            )
+        )
         assertTrue(
             lifecycle.permanentlyDelete(
                 ManagedRecordReference.ActivitySession("active-session")
@@ -128,6 +137,8 @@ class RoomRecordLifecycleTest {
         )
         assertNull(database.activitySessions().getById("active-session"))
         assertNull(database.habitLogs().getById(completed.habitLogId))
+        assertNotNull(database.habitLogs().getById(unrelatedLogId))
+        assertEquals(1L, database.habitLogs().count())
     }
 
     @Test
