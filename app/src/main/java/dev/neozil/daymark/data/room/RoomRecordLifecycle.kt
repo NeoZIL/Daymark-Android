@@ -129,7 +129,7 @@ class RoomRecordLifecycle(private val database: DaymarkDatabase) {
                 )
             )
             val updated = database.activitySessions().update(
-                session.copy(endAt = endedAt, habitLogId = logId)
+                session.copy(endAt = endedAt, activeMarker = null, habitLogId = logId)
             )
             check(updated == 1) { "The activity session changed while it was being completed." }
             CompletedActivitySession(sessionId, logId, creditedMinutes)

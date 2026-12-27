@@ -61,6 +61,7 @@ class RoomRecordLifecycleTest {
         assertEquals(2, completed!!.creditedMinutes)
         val session = database.activitySessions().getById("session-1")
         assertEquals(126_000L, session?.endAt)
+        assertNull(session?.activeMarker)
         assertEquals(completed.habitLogId, session?.habitLogId)
         val contribution = database.habitLogs().getById(completed.habitLogId)
         assertEquals(2, contribution?.amount)
@@ -75,6 +76,30 @@ class RoomRecordLifecycleTest {
             )
         )
         assertEquals(1L, database.habitLogs().count())
+
+        // A completed row must release the per-habit active marker so the next
+        // session for the same habit can be started without a unique-index clash.
+        database.activitySessions().insertAll(
+            listOf(
+                RoomActivitySessionEntity(
+                    id = "session-2",
+                    habitId = "reading",
+                    type = "reading",
+                    startAt = 200_000L,
+                    endAt = null,
+                    note = "",
+                    activeMarker = 1
+                )
+            )
+        )
+        val second = lifecycle.finishActivitySession(
+            sessionId = "session-2",
+            endedAt = 260_000L,
+            logDate = "2026-12-27"
+        )
+        assertNotNull(second)
+        assertNull(database.activitySessions().getById("session-2")?.activeMarker)
+        assertEquals(2L, database.habitLogs().count())
     }
 
     @Test
