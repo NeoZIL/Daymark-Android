@@ -4,19 +4,32 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      build_release:
+        description: "Build, sign, verify and upload the release APK"
+        required: false
+        type: boolean
+        default: false
+      run_instrumentation:
+        description: "Boot the emulator and run connected Android UI tests"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# A newer commit supersedes checks for an older commit on the same ref.
+# Release and emulator jobs are opt-in so ordinary development pushes stay fast.
 concurrency:
   group: android-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Test and build debug + release APKs
+  validate:
+    name: Fast validation (unit tests + debug + Android test compilation)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - name: Check out source
         uses: actions/checkout@v6
@@ -45,49 +58,19 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      # Run Room/KSP variant tasks in separate Gradle invocations. Both Android
-      # variants export to the same Room schema directory, so keep processors
-      # sequential rather than scheduling debug/release KSP in one parallel graph.
+      # Keep Room/KSP variant processing sequential: debug and release export to
+      # the same schema directory and must not process concurrently.
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
 
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Assemble release APK
-        run: gradle --no-daemon :app:assembleRelease
-
       - name: Compile Android UI regression tests
         run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
 
-      # Emulator boot is noisy and resource-intensive on hosted runners.
-      # Run these device-level tests for PRs and explicit manual verification,
-      # not on every small branch push.
-      - name: Run Compose navigation UI tests
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          avd-name: daymark-ci-api35
-          force-avd-creation: true
-          emulator-boot-timeout: 600
-          cores: 2
-          ram-size: 2048M
-          heap-size: 512M
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          disable-animations: true
-          script: |
-            adb devices
-            gradle --no-daemon :app:connectedDebugAndroidTest
-
-      - name: Report APK sizes
-        run: |
-          ls -lh app/build/outputs/apk/debug/*.apk
-          ls -lh app/build/outputs/apk/release/*.apk
+      - name: Report debug APK size
+        run: ls -lh app/build/outputs/apk/debug/*.apk
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -97,8 +80,43 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  release:
+    name: Release build + signing (manual opt-in)
+    if: github.event_name == 'workflow_dispatch' && inputs.build_release
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses >/dev/null || true
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager --channel=3 --install "platforms;android-37.2" "build-tools;36.0.0"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Assemble release APK
+        run: gradle --no-daemon :app:assembleRelease
+
       - name: Sign and verify release APK
-        if: github.event_name != 'pull_request'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -136,20 +154,63 @@ jobs:
           "$BUILD_TOOLS/zipalign" -c -v 4 "$SIGNED_APK"
           ls -lh "$SIGNED_APK"
 
-      - name: Upload unsigned release APK (pull requests only)
-        if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: daymark-release-unsigned-${{ github.sha }}
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Upload signed release APK
-        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: daymark-release-signed-${{ github.sha }}
           path: app/build/outputs/apk/release/app-release-signed.apk
           if-no-files-found: error
           retention-days: 14
+
+  instrumentation:
+    name: Emulator runtime tests (manual opt-in)
+    if: github.event_name == 'workflow_dispatch' && inputs.run_instrumentation
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses >/dev/null || true
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager --channel=3 --install "platforms;android-37.2" "build-tools;36.0.0"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Run Compose and Android instrumentation tests
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          avd-name: daymark-ci-api35
+          force-avd-creation: true
+          emulator-boot-timeout: 600
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            adb devices
+            gradle --no-daemon :app:connectedDebugAndroidTest

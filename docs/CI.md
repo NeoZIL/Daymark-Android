@@ -1,6 +1,6 @@
 # Continuous Integration
 
-The workflow is defined in [`.github/workflows/android-ci.yml`](../.github/workflows/android-ci.yml). It runs on every push, pull request and manual dispatch.
+The workflow is defined in [`.github/workflows/android-ci.yml`](../.github/workflows/android-ci.yml).
 
 ## Toolchain
 
@@ -12,24 +12,37 @@ The workflow is defined in [`.github/workflows/android-ci.yml`](../.github/workf
 
 The repository currently has no Gradle Wrapper JAR, so CI invokes the provisioned `gradle` command directly.
 
-## Checks on every push and pull request
+## Fast validation on every push and pull request
 
-1. Run `:app:testDebugUnitTest`.
-2. Assemble `:app:assembleDebug`.
-3. Assemble `:app:assembleRelease`.
-4. Compile Android UI regression-test sources with `:app:compileDebugAndroidTestKotlin`.
-5. Report APK sizes and upload 14-day artifacts.
+The required development path runs:
 
-The emulator-backed Compose/navigation suite runs only on explicit `workflow_dispatch`. A normal push does **not** prove runtime UI behaviour on an emulator or physical device.
+1. `:app:testDebugUnitTest`
+2. `:app:assembleDebug`
+3. `:app:compileDebugAndroidTestKotlin`
+4. Debug APK size reporting and a 14-day debug artifact upload.
+
+This path deliberately does not assemble the release variant, sign an APK, or boot an emulator. It catches unit-test, debug compilation and Android test-source compilation failures without making every development push behave like a release.
+
+The Room/KSP variant work remains in separate Gradle invocations. Do not combine debug and release KSP processing into one parallel Gradle task graph because both variants export to the same schema directory.
+
+## Optional integration and release checkpoints
+
+Use **Actions → Android CI → Run workflow** on the desired branch. The two optional inputs are independent:
+
+- **Build release**: assembles the release APK, signs it with the configured GitHub Actions secrets/variables, verifies the APK signature and zip alignment, and uploads `daymark-release-signed-<commit>`.
+- **Run instrumentation**: boots the API 35 Google APIs emulator and runs `:app:connectedDebugAndroidTest`.
+
+Leave both unchecked for ordinary development validation. Select either or both only at an integration/release checkpoint. The emulator suite is not executed by ordinary push or pull-request runs.
 
 ## Signing and artifacts
 
-- Push and manual runs sign the release APK with configured GitHub Actions secrets/variables, verify its APK signature and zip alignment, then upload `daymark-release-signed-<commit>`.
-- Pull-request runs do not access signing secrets; they upload the unsigned release APK instead.
-- Both event types upload a debug APK artifact.
+- Ordinary push and pull-request runs upload only the debug APK.
+- Release signing runs only when the manual **Build release** input is selected.
+- The emulator job runs only when the manual **Run instrumentation** input is selected.
+- Keep the keystore, passwords and private signing material out of the repository.
 
-Keep the keystore, passwords and private signing material out of the repository. CI signing success verifies the uploaded artifact signature, not physical-device installation or Play Store acceptance.
+A passing fast-validation run proves unit tests and the listed compilation tasks passed. It does not prove emulator runtime behaviour, physical-device installation, data migration parity or Play Store acceptance. A successful signing job verifies the uploaded artifact signature, not device compatibility.
 
 ## Downloading a build
 
-Open the repository's **Actions** tab, select the relevant successful **Android CI** run for the commit, and download the signed release artifact for a push/manual run or the unsigned release artifact for a pull request.
+Open the repository's **Actions** tab, select the successful **Android CI** run for the commit, and download its `daymark-debug-<commit>` artifact. For a signed release, select a run where the manual **Build release** input was enabled and download `daymark-release-signed-<commit>`.
