@@ -36,6 +36,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import dev.neozil.daymark.data.room.ManagedRecordItem
 import dev.neozil.daymark.data.room.ManagedRecordEdit
+import dev.neozil.daymark.data.room.ManagedRecordModule
 import dev.neozil.daymark.data.room.RoomDuplicateDetector
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -282,6 +283,7 @@ fun RecordManagerScreen(
     modifier: Modifier = Modifier
 ) {
     var search by rememberSaveable { mutableStateOf("") }
+    var moduleKey by rememberSaveable { mutableStateOf(ManagedRecordModule.ALL.name) }
     var filterKey by rememberSaveable { mutableStateOf(RecordVisibilityFilter.ALL.key) }
     var fromDateText by rememberSaveable { mutableStateOf("") }
     var toDateText by rememberSaveable { mutableStateOf("") }
@@ -293,11 +295,16 @@ fun RecordManagerScreen(
     var expandedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showBulkDeleteConfirmation by remember { mutableStateOf(false) }
     var dismissedDuplicateKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val module = ManagedRecordModule.entries.firstOrNull { it.name == moduleKey }
+        ?: ManagedRecordModule.ALL
+    val moduleRecords = remember(records, module) {
+        if (module == ManagedRecordModule.ALL) records else records.filter { it.module == module }
+    }
     val filter = RecordVisibilityFilter.entries.firstOrNull { it.key == filterKey }
         ?: RecordVisibilityFilter.ALL
 
-    val duplicateSuggestions = remember(records) {
-        RoomDuplicateDetector.findSuggestions(records)
+    val duplicateSuggestions = remember(moduleRecords) {
+        RoomDuplicateDetector.findSuggestions(moduleRecords)
     }.filterNot { it.stableKey in dismissedDuplicateKeys }
 
     val parsedDateRange = remember(fromDateText, toDateText) {
@@ -305,11 +312,11 @@ fun RecordManagerScreen(
     }
     val dateRange = (parsedDateRange as? RecordDateRangeInput.Valid)?.range
     val dateRangeError = (parsedDateRange as? RecordDateRangeInput.Invalid)?.message
-    val recordSummary = remember(records) { summarizeManagedRecords(records) }
+    val recordSummary = remember(moduleRecords) { summarizeManagedRecords(moduleRecords) }
 
-    val visibleRecords = remember(records, search, filter, newestFirst, dateRange) {
+    val visibleRecords = remember(moduleRecords, search, filter, newestFirst, dateRange) {
         filterManagedRecords(
-            records = records,
+            records = moduleRecords,
             search = search,
             visibility = filter,
             dateRange = dateRange,
@@ -342,6 +349,21 @@ fun RecordManagerScreen(
             ) { Text(if (selectionMode) "Done" else "Select") }
         }
         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ManagedRecordModule.entries.forEach { option ->
+                FilterChip(
+                    selected = module == option,
+                    onClick = {
+                        moduleKey = option.name
+                        selectedKeys = emptySet()
+                    },
+                    label = { Text(option.label) }
+                )
+            }
+        }
         OutlinedTextField(
             value = search,
             onValueChange = {
@@ -634,7 +656,7 @@ fun RecordManagerScreen(
             text = {
                 Text(
                     "This permanently deletes ${selectedRecords.size} selected records. " +
-                        "The entire operation is rolled back if any selected record cannot be safely deleted."
+                        "The record types are stored separately, so any item that cannot be removed will remain and be reported."
                 )
             },
             confirmButton = {

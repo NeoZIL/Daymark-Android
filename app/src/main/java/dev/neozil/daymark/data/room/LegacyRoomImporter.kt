@@ -429,7 +429,7 @@ class LegacyRoomImporter(
 
         val habitDb = openReadOnly(app.getDatabasePath(databaseNames[0]))
         val (habits, logs) = habitDb.use { db ->
-            versions[databaseNames[0]] = requireSupportedVersion(db, databaseNames[0], 1..5)
+            versions[databaseNames[0]] = requireSupportedVersion(db, databaseNames[0], 1..6)
             val mappedHabits = db.rawQuery("SELECT * FROM habits ORDER BY id ASC", null).use { cursor ->
                 buildList {
                     while (cursor.moveToNext()) {
@@ -493,7 +493,8 @@ class LegacyRoomImporter(
                                 logDate = date,
                                 amount = amount,
                                 loggedAt = cursor.value("logged_at", 0L),
-                                sourceSessionId = cursor.value("source_session_id", "").takeIf { it.isNotBlank() }
+                                sourceSessionId = cursor.value("source_session_id", "").takeIf { it.isNotBlank() },
+                                included = cursor.value("included", 1) != 0
                             )
                         )
                     }
@@ -504,7 +505,7 @@ class LegacyRoomImporter(
 
         val sleepDb = openReadOnly(app.getDatabasePath(databaseNames[1]))
         val sleep = sleepDb.use { db ->
-            versions[databaseNames[1]] = requireSupportedVersion(db, databaseNames[1], 1..3)
+            versions[databaseNames[1]] = requireSupportedVersion(db, databaseNames[1], 1..4)
             var active = 0
             db.rawQuery("SELECT * FROM sleep_sessions ORDER BY id ASC", null).use { cursor ->
                 buildList {
@@ -526,7 +527,8 @@ class LegacyRoomImporter(
                                 endAt = end,
                                 kind = kind,
                                 kindManual = cursor.value("kind_manual", 0),
-                                activeMarker = if (end == null) 1 else null
+                                activeMarker = if (end == null) 1 else null,
+                                included = cursor.value("included", 1) != 0
                             )
                         )
                     }
@@ -538,7 +540,7 @@ class LegacyRoomImporter(
 
         val activityDb = openReadOnly(app.getDatabasePath(databaseNames[2]))
         val activity = activityDb.use { db ->
-            versions[databaseNames[2]] = requireSupportedVersion(db, databaseNames[2], 1..2)
+            versions[databaseNames[2]] = requireSupportedVersion(db, databaseNames[2], 1..3)
             if (db.version >= 2) {
                 val pendingCount = db.rawQuery(
                     "SELECT COUNT(*) FROM activity_sessions WHERE end_at IS NOT NULL AND progress_log_synced = 0",
@@ -548,6 +550,17 @@ class LegacyRoomImporter(
                     throw LegacyImportException(
                         "One or more completed timed-session progress handoffs are pending. Reopen Daymark and allow synchronization to finish before creating a new verified backup."
                     )
+                }
+                if (db.version >= 3) {
+                    val pendingDeletionCount = db.rawQuery(
+                        "SELECT COUNT(*) FROM activity_sessions WHERE delete_pending = 1",
+                        null
+                    ).use { cursor -> cursor.moveToFirst(); cursor.getLong(0) }
+                    if (pendingDeletionCount > 0L) {
+                        throw LegacyImportException(
+                            "One or more timed-session deletions are still being reconciled. Reopen Daymark and allow cleanup to finish before creating a new verified backup."
+                        )
+                    }
                 }
             }
             val logsBySourceSession = logs.filter { it.sourceSessionId != null }
@@ -586,7 +599,8 @@ class LegacyRoomImporter(
                                 endAt = end,
                                 note = cursor.value("note", ""),
                                 activeMarker = if (end == null) 1 else null,
-                                habitLogId = linkedLog?.id
+                                habitLogId = linkedLog?.id,
+                                included = cursor.value("included", 1) != 0
                             )
                         )
                     }
@@ -600,7 +614,7 @@ class LegacyRoomImporter(
 
         val wellnessDb = openReadOnly(app.getDatabasePath(databaseNames[3]))
         val wellness = wellnessDb.use { db ->
-            versions[databaseNames[3]] = requireSupportedVersion(db, databaseNames[3], 1..1)
+            versions[databaseNames[3]] = requireSupportedVersion(db, databaseNames[3], 1..2)
             db.rawQuery("SELECT * FROM wellness_entries ORDER BY id ASC", null).use { cursor ->
                 buildList {
                     while (cursor.moveToNext()) {
@@ -622,7 +636,8 @@ class LegacyRoomImporter(
                                 value = value,
                                 unit = cursor.value("unit", ""),
                                 note = cursor.value("note", ""),
-                                loggedAt = cursor.value("logged_at", 0L)
+                                loggedAt = cursor.value("logged_at", 0L),
+                                included = cursor.value("included", 1) != 0
                             )
                         )
                     }

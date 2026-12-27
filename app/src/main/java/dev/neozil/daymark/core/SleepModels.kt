@@ -11,7 +11,8 @@ data class SleepSession(
     val id: Long,
     val startAt: Long,
     val endAt: Long?,
-    val kind: SleepKind
+    val kind: SleepKind,
+    val included: Boolean = true
 )
 
 /** Sessions started from 20:00–07:59 are night sleep; 08:00–19:59 are naps/rest. */

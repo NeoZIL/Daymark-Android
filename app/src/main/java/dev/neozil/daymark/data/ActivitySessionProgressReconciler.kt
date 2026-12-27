@@ -4,7 +4,9 @@ package dev.neozil.daymark.data
 data class ActivityProgressReconciliationReport(
     val pendingCount: Int,
     val syncedCount: Int,
-    val failedCount: Int
+    val failedCount: Int,
+    val deletedCount: Int = 0,
+    val failedDeletionCount: Int = 0
 )
 
 /**
@@ -17,6 +19,18 @@ class ActivitySessionProgressReconciler(
     private val habitStore: HabitStore
 ) {
     fun reconcilePending(): ActivityProgressReconciliationReport {
+        var deleted = 0
+        var failedDeletion = 0
+        activityStore.getPendingDeletions().forEach { sessionId ->
+            try {
+                check(habitStore.deleteActivitySessionLogBySource(sessionId))
+                check(activityStore.completePendingDeletion(sessionId))
+                deleted++
+            } catch (_: Exception) {
+                failedDeletion++
+            }
+        }
+
         val pending = activityStore.getPendingProgress()
         var synced = 0
         var failed = 0
@@ -35,7 +49,8 @@ class ActivitySessionProgressReconciler(
                     habitId = item.habitId,
                     date = date,
                     amount = minutes,
-                    loggedAt = item.endAt
+                    loggedAt = item.endAt,
+                    included = item.included
                 )
                 check(activityStore.markProgressLogSynced(item.sessionId)) {
                     "The completed activity could not be acknowledged after its progress row was saved."
@@ -46,6 +61,12 @@ class ActivitySessionProgressReconciler(
                 failed++
             }
         }
-        return ActivityProgressReconciliationReport(pending.size, synced, failed)
+        return ActivityProgressReconciliationReport(
+            pendingCount = pending.size,
+            syncedCount = synced,
+            failedCount = failed,
+            deletedCount = deleted,
+            failedDeletionCount = failedDeletion
+        )
     }
 }

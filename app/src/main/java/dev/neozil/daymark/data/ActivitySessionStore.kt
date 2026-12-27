@@ -15,7 +15,8 @@ data class ActivitySession(
     val type: String,
     val startAt: Long,
     val endAt: Long?,
-    val note: String = ""
+    val note: String = "",
+    val included: Boolean = true
 ) {
     fun durationMillis(now: Long = System.currentTimeMillis()): Long =
         ((endAt ?: now) - startAt).coerceAtLeast(0L)
@@ -27,7 +28,8 @@ data class PendingActivityProgress(
     val habitId: String,
     val startAt: Long,
     val endAt: Long,
-    val logDate: String?
+    val logDate: String?,
+    val included: Boolean = true
 )
 
 /** Reusable start/stop session storage for Reading, Walking, Workout, Study and other timed habits. */
@@ -45,7 +47,9 @@ class ActivitySessionStore(
             end_at INTEGER,
             note TEXT NOT NULL DEFAULT '',
             progress_log_synced INTEGER NOT NULL DEFAULT 1,
-            progress_log_date TEXT
+            progress_log_date TEXT,
+            included INTEGER NOT NULL DEFAULT 1,
+            delete_pending INTEGER NOT NULL DEFAULT 0
         )""".trimIndent())
         db.execSQL("CREATE INDEX activity_sessions_habit_start ON activity_sessions(habit_id, start_at DESC)")
         db.execSQL("CREATE UNIQUE INDEX activity_sessions_one_active ON activity_sessions(habit_id) WHERE end_at IS NULL")
@@ -60,6 +64,10 @@ class ActivitySessionStore(
             db.execSQL("ALTER TABLE activity_sessions ADD COLUMN progress_log_date TEXT")
             db.execSQL("CREATE INDEX activity_sessions_pending_progress ON activity_sessions(end_at) WHERE end_at IS NOT NULL AND progress_log_synced = 0")
         }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE activity_sessions ADD COLUMN included INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE activity_sessions ADD COLUMN delete_pending INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     fun getSessions(habitId: String? = null, limit: Int = 300): List<ActivitySession> {
@@ -67,7 +75,7 @@ class ActivitySessionStore(
         val where = if (habitId == null) null else "habit_id = ?"
         val args = if (habitId == null) null else arrayOf(habitId)
         readableDatabase.query("activity_sessions", null, where, args, null, null,
-            "start_at DESC, id DESC", limit.coerceIn(1, 2000).toString()).use { c ->
+            "start_at DESC, id DESC", limit.coerceAtLeast(1).toString()).use { c ->
             while (c.moveToNext()) {
                 val endIndex = c.getColumnIndexOrThrow("end_at")
                 result += ActivitySession(
@@ -76,7 +84,8 @@ class ActivitySessionStore(
                     type = c.getString(c.getColumnIndexOrThrow("type")),
                     startAt = c.getLong(c.getColumnIndexOrThrow("start_at")),
                     endAt = if (c.isNull(endIndex)) null else c.getLong(endIndex),
-                    note = c.getString(c.getColumnIndexOrThrow("note"))
+                    note = c.getString(c.getColumnIndexOrThrow("note")),
+                    included = c.getInt(c.getColumnIndexOrThrow("included")) != 0
                 )
             }
         }
@@ -164,8 +173,8 @@ class ActivitySessionStore(
         val result = mutableListOf<PendingActivityProgress>()
         readableDatabase.query(
             "activity_sessions",
-            arrayOf("id", "habit_id", "start_at", "end_at", "progress_log_date"),
-            "end_at IS NOT NULL AND progress_log_synced = 0",
+            arrayOf("id", "habit_id", "start_at", "end_at", "progress_log_date", "included"),
+            "end_at IS NOT NULL AND progress_log_synced = 0 AND delete_pending = 0",
             null, null, null, "end_at ASC, id ASC"
         ).use { cursor ->
             val endIndex = cursor.getColumnIndexOrThrow("end_at")
@@ -177,7 +186,8 @@ class ActivitySessionStore(
                     habitId = cursor.getString(cursor.getColumnIndexOrThrow("habit_id")),
                     startAt = cursor.getLong(cursor.getColumnIndexOrThrow("start_at")),
                     endAt = cursor.getLong(endIndex),
-                    logDate = if (cursor.isNull(dateIndex)) null else cursor.getString(dateIndex)
+                    logDate = if (cursor.isNull(dateIndex)) null else cursor.getString(dateIndex),
+                    included = cursor.getInt(cursor.getColumnIndexOrThrow("included")) != 0
                 )
             }
         }
@@ -191,33 +201,90 @@ class ActivitySessionStore(
         val updated = db.update(
             "activity_sessions",
             ContentValues().apply { put("progress_log_synced", 1) },
-            "id = ? AND end_at IS NOT NULL AND progress_log_synced = 0",
+            "id = ? AND end_at IS NOT NULL AND progress_log_synced = 0 AND delete_pending = 0",
             arrayOf(sessionId)
         )
         if (updated == 1) return true
         return db.query(
             "activity_sessions",
             arrayOf("progress_log_synced"),
-            "id = ? AND end_at IS NOT NULL",
+            "id = ? AND end_at IS NOT NULL AND delete_pending = 0",
             arrayOf(sessionId),
             null, null, null, "1"
         ).use { it.moveToFirst() && it.getInt(0) == 1 }
     }
 
-    fun editSession(sessionId: String, startAt: Long, endAt: Long?, note: String): Boolean {
-        if (endAt != null && endAt - startAt < 60_000L) return false
+    fun setIncluded(sessionId: String, included: Boolean): Boolean {
+        if (sessionId.isBlank()) return false
         val values = ContentValues().apply {
-            put("start_at", startAt)
-            if (endAt == null) putNull("end_at") else put("end_at", endAt)
-            put("note", note)
+            put("included", if (included) 1 else 0)
+            put("progress_log_synced", 0)
         }
-        return writableDatabase.update("activity_sessions", values, "id = ?", arrayOf(sessionId)) == 1
+        return writableDatabase.update("activity_sessions", values,
+            "id = ? AND end_at IS NOT NULL AND delete_pending = 0", arrayOf(sessionId)) == 1
     }
 
-    fun deleteSession(sessionId: String): Boolean =
-        writableDatabase.delete("activity_sessions", "id = ?", arrayOf(sessionId)) == 1
+    fun editSession(sessionId: String, startAt: Long, endAt: Long, note: String, progressLogDate: String): Boolean {
+        if (sessionId.isBlank() || startAt <= 0L || endAt - startAt < 60_000L) return false
+        LocalDate.parse(progressLogDate)
+        val db = writableDatabase
+        db.beginTransaction()
+        return try {
+            val habitId = db.query("activity_sessions", arrayOf("habit_id"),
+                "id = ? AND end_at IS NOT NULL AND delete_pending = 0", arrayOf(sessionId),
+                null, null, null, "1").use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                ?: return false
+            val overlaps = db.query("activity_sessions", arrayOf("id"),
+                "habit_id = ? AND id != ? AND start_at < ? AND (end_at IS NULL OR end_at > ?) AND delete_pending = 0",
+                arrayOf(habitId, sessionId, endAt.toString(), startAt.toString()),
+                null, null, null, "1").use { it.moveToFirst() }
+            if (overlaps) return false
+            val values = ContentValues().apply {
+                put("start_at", startAt); put("end_at", endAt); put("note", note)
+                put("progress_log_date", progressLogDate); put("progress_log_synced", 0)
+            }
+            val changed = db.update("activity_sessions", values,
+                "id = ? AND end_at IS NOT NULL AND delete_pending = 0", arrayOf(sessionId)) == 1
+            if (changed) db.setTransactionSuccessful()
+            changed
+        } finally { db.endTransaction() }
+    }
+
+    /** Deletion intent is durable until its linked HabitStore progress row is removed. */
+    fun requestDeleteCompletedSession(sessionId: String): Boolean {
+        if (sessionId.isBlank()) return false
+        val values = ContentValues().apply { put("delete_pending", 1) }
+        return writableDatabase.update("activity_sessions", values,
+            "id = ? AND end_at IS NOT NULL AND delete_pending = 0", arrayOf(sessionId)) == 1
+    }
+
+    fun getPendingDeletions(): List<String> {
+        val ids = mutableListOf<String>()
+        readableDatabase.query("activity_sessions", arrayOf("id"),
+            "end_at IS NOT NULL AND delete_pending = 1", null, null, null, "end_at ASC, id ASC"
+        ).use { c -> while (c.moveToNext()) ids += c.getString(0) }
+        return ids
+    }
+
+    fun completePendingDeletion(sessionId: String): Boolean {
+        if (sessionId.isBlank()) return false
+        val db = writableDatabase
+        val deleted = db.delete(
+            "activity_sessions",
+            "id = ? AND end_at IS NOT NULL AND delete_pending = 1",
+            arrayOf(sessionId)
+        )
+        if (deleted == 1) return true
+        // Idempotent retry is successful only when the exact session is gone.
+        return db.query(
+            "activity_sessions", arrayOf("id"), "id = ?", arrayOf(sessionId),
+            null, null, null, "1"
+        ).use { !it.moveToFirst() }
+    }
+
+    fun deleteSession(sessionId: String): Boolean = requestDeleteCompletedSession(sessionId)
 
     companion object {
-        private const val DATABASE_VERSION = 2
+        private const val DATABASE_VERSION = 3
     }
 }

@@ -67,10 +67,10 @@ object LegacyRestoreManager {
     )
 
     private val schemaRanges = mapOf(
-        "daymark.db" to 1..5,
-        "daymark_sleep.db" to 1..3,
-        "daymark_activity_sessions.db" to 1..2,
-        "daymark_wellness.db" to 1..1
+        "daymark.db" to 1..6,
+        "daymark_sleep.db" to 1..4,
+        "daymark_activity_sessions.db" to 1..3,
+        "daymark_wellness.db" to 1..2
     )
 
     private data class StagedBackup(

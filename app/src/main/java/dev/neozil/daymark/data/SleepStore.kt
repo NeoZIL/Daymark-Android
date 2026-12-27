@@ -9,14 +9,15 @@ import dev.neozil.daymark.core.SleepSession
 import dev.neozil.daymark.core.SleepTracking
 
 /** Offline-first timestamp store. Sleep sessions are separate from habit check-ins. */
-class SleepStore(context: Context, databaseName: String = "daymark_sleep.db") : SQLiteOpenHelper(context, databaseName, null, 3) {
+class SleepStore(context: Context, databaseName: String = "daymark_sleep.db") : SQLiteOpenHelper(context, databaseName, null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE sleep_sessions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             start_at INTEGER NOT NULL,
             end_at INTEGER,
             kind TEXT NOT NULL,
-            kind_manual INTEGER NOT NULL DEFAULT 0
+            kind_manual INTEGER NOT NULL DEFAULT 0,
+            included INTEGER NOT NULL DEFAULT 1
         )""".trimIndent())
         db.execSQL("CREATE INDEX index_sleep_start ON sleep_sessions(start_at DESC)")
         db.execSQL("CREATE UNIQUE INDEX index_sleep_active ON sleep_sessions(end_at) WHERE end_at IS NULL")
@@ -31,12 +32,15 @@ class SleepStore(context: Context, databaseName: String = "daymark_sleep.db") : 
             // Existing auto-classified records are inferred from their recorded intervals.
             db.execSQL("ALTER TABLE sleep_sessions ADD COLUMN kind_manual INTEGER NOT NULL DEFAULT 0")
         }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE sleep_sessions ADD COLUMN included INTEGER NOT NULL DEFAULT 1")
+        }
     }
 
     fun getSessions(limit: Int = 200): List<SleepSession> {
         val result = mutableListOf<SleepSession>()
         readableDatabase.query("sleep_sessions", null, null, null, null, null,
-            "start_at DESC, id DESC", limit.coerceIn(1, 1000).toString()).use { c ->
+            "start_at DESC, id DESC", limit.coerceAtLeast(1).toString()).use { c ->
             val id = c.getColumnIndexOrThrow("id")
             val start = c.getColumnIndexOrThrow("start_at")
             val end = c.getColumnIndexOrThrow("end_at")
@@ -56,7 +60,8 @@ class SleepStore(context: Context, databaseName: String = "daymark_sleep.db") : 
                     id = c.getLong(id),
                     startAt = startAt,
                     endAt = endAt,
-                    kind = effectiveKind
+                    kind = effectiveKind,
+                    included = c.getInt(c.getColumnIndexOrThrow("included")) != 0
                 )
             }
         }
@@ -175,6 +180,13 @@ class SleepStore(context: Context, databaseName: String = "daymark_sleep.db") : 
         } finally {
             db.endTransaction()
         }
+    }
+
+    fun setSessionIncluded(sessionId: Long, included: Boolean): Boolean {
+        if (sessionId <= 0L) return false
+        val values = ContentValues().apply { put("included", if (included) 1 else 0) }
+        return writableDatabase.update("sleep_sessions", values,
+            "id = ? AND end_at IS NOT NULL", arrayOf(sessionId.toString())) == 1
     }
 
     /** Delete completed history only; an active timer must be stopped explicitly. */

@@ -165,6 +165,8 @@ import dev.neozil.daymark.ui.theme.ThemeMode
 import dev.neozil.daymark.ui.theme.ThemeGradientDirection
 import dev.neozil.daymark.ui.theme.LocalDaymarkGradients
 import dev.neozil.daymark.data.WellnessEntry
+import dev.neozil.daymark.data.room.ManagedRecordItem
+import dev.neozil.daymark.data.room.ManagedRecordEdit
 import dev.neozil.daymark.data.BackupExportSummary
 import dev.neozil.daymark.data.BackupRestorePreview
 import dev.neozil.daymark.data.BackupRestoreSummary
@@ -309,10 +311,17 @@ fun CalendarScreen(
     habits: List<HabitRecord>,
     history: List<HabitDaySummary>,
     activityRecords: List<ActivityCentreItem> = emptyList(),
+    managedRecords: List<ManagedRecordItem> = emptyList(),
     onOpenHabit: (HabitRecord) -> Unit = {},
+    onSetRecordIncluded: (ManagedRecordItem, Boolean) -> Unit = { _, _ -> },
+    onEditRecord: (ManagedRecordItem, ManagedRecordEdit) -> Unit = { _, _ -> },
+    onDeleteRecord: (ManagedRecordItem) -> Unit = {},
+    onBulkSetRecordsIncluded: (List<ManagedRecordItem>, Boolean) -> Unit = { _, _ -> },
+    onBulkDeleteRecords: (List<ManagedRecordItem>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showActivityCentre by rememberSaveable { mutableStateOf(false) }
+    var showRecordManager by rememberSaveable { mutableStateOf(false) }
     var month by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     val summaries = remember(history) { history.associateBy { it.date } }
@@ -322,20 +331,29 @@ fun CalendarScreen(
         Spacer(Modifier.height(DaymarkSpacing.pageTop))
         Text("Your history", style = MaterialTheme.typography.headlineLarge)
         Text(
-            if (showActivityCentre) "Your activity across modules" else "Every logged step, saved by date",
+            when {
+                showRecordManager -> "Review and manage all your saved tracking records"
+                showActivityCentre -> "Your activity across modules"
+                else -> "Every logged step, saved by date"
+            },
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(DaymarkSpacing.section))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
-                selected = !showActivityCentre,
-                onClick = { showActivityCentre = false },
+                selected = !showActivityCentre && !showRecordManager,
+                onClick = { showActivityCentre = false; showRecordManager = false },
                 label = { Text("Calendar") }
             )
             FilterChip(
                 selected = showActivityCentre,
-                onClick = { showActivityCentre = true },
+                onClick = { showActivityCentre = true; showRecordManager = false },
                 label = { Text("Activity Centre") }
+            )
+            FilterChip(
+                selected = showRecordManager,
+                onClick = { showRecordManager = true; showActivityCentre = false },
+                label = { Text("Manage records") }
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -343,6 +361,18 @@ fun CalendarScreen(
             ActivityCentreScreen(
                 records = activityRecords,
                 onOpenHabit = onOpenHabit,
+                modifier = Modifier.weight(1f)
+            )
+        } else if (showRecordManager) {
+            RecordManagerScreen(
+                title = "Manage records",
+                subtitle = "Changes apply to your saved records in Daymark.",
+                records = managedRecords,
+                onSetIncluded = onSetRecordIncluded,
+                onEdit = onEditRecord,
+                onDelete = onDeleteRecord,
+                onBulkSetIncluded = onBulkSetRecordsIncluded,
+                onBulkDelete = onBulkDeleteRecords,
                 modifier = Modifier.weight(1f)
             )
         } else {

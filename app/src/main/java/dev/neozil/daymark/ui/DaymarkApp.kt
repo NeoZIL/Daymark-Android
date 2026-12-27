@@ -109,6 +109,7 @@ import dev.neozil.daymark.core.AppreciationLibrary
 import dev.neozil.daymark.data.ActivitySession
 import dev.neozil.daymark.data.ActivitySessionStore
 import dev.neozil.daymark.data.ActivitySessionProgressReconciler
+import dev.neozil.daymark.data.LegacyRecordManagerRepository
 import dev.neozil.daymark.data.WellnessStore
 import dev.neozil.daymark.data.WellnessEntry
 import dev.neozil.daymark.data.WellnessMetric
@@ -119,6 +120,8 @@ import dev.neozil.daymark.data.LegacyRestoreManager
 import dev.neozil.daymark.data.room.DaymarkDatabaseProvider
 import dev.neozil.daymark.data.room.LegacyImportSummary
 import dev.neozil.daymark.data.room.LegacyRoomImporter
+import dev.neozil.daymark.data.room.ManagedRecordItem
+import dev.neozil.daymark.data.room.ManagedRecordEdit
 import dev.neozil.daymark.ui.screens.ActivityCentreItem
 import dev.neozil.daymark.ui.screens.buildActivityCentreItems
 import dev.neozil.daymark.ui.screens.CalendarScreen
@@ -293,6 +296,11 @@ private fun DaymarkApp(
     val activityProgressReconciler = remember(activitySessionStore, store) {
         ActivitySessionProgressReconciler(activitySessionStore, store)
     }
+    val recordManagerRepository = remember(store, sleepStore, activitySessionStore, wellnessStore, activityProgressReconciler) {
+        LegacyRecordManagerRepository(
+            store, sleepStore, activitySessionStore, wellnessStore, activityProgressReconciler
+        )
+    }
     val today = LocalDate.now()
     val todayKey = today.toString()
     var destinationName by rememberSaveable { mutableStateOf(Destination.TODAY.name) }
@@ -307,6 +315,7 @@ private fun DaymarkApp(
     var activityCentreActivitySessions by remember { mutableStateOf<List<ActivitySession>>(emptyList()) }
     var activityCentreCalories by remember { mutableStateOf<List<WellnessEntry>>(emptyList()) }
     var activityCentreWeights by remember { mutableStateOf<List<WellnessEntry>>(emptyList()) }
+    var managedRecords by remember { mutableStateOf<List<ManagedRecordItem>>(emptyList()) }
     var sleepSessions by remember { mutableStateOf<List<SleepSession>>(emptyList()) }
     var activitySessions by remember { mutableStateOf<List<ActivitySession>>(emptyList()) }
     var calorieEntries by remember { mutableStateOf<List<WellnessEntry>>(emptyList()) }
@@ -348,6 +357,9 @@ private fun DaymarkApp(
         }
         habits = activeAndArchived.first
         archivedHabits = activeAndArchived.second
+        managedRecords = withContext(Dispatchers.IO) {
+            recordManagerRepository.getRecords(activeAndArchived.first + activeAndArchived.second)
+        }
         todayTotals = withContext(Dispatchers.IO) { store.getTotalsForDate(todayKey) }
         history = withContext(Dispatchers.IO) {
             store.getHistory(today.minusYears(10).toString(), today.toString())
@@ -359,10 +371,16 @@ private fun DaymarkApp(
         activityCentreActivitySessions = withContext(Dispatchers.IO) { activitySessionStore.getSessions(limit = 2000) }
         activityCentreCalories = withContext(Dispatchers.IO) { wellnessStore.getEntries(WellnessMetric.CALORIE_INTAKE) }
         activityCentreWeights = withContext(Dispatchers.IO) { wellnessStore.getEntries(WellnessMetric.BODY_WEIGHT) }
-        sleepSessions = withContext(Dispatchers.IO) { sleepStore.getSessions() }
-        activitySessions = withContext(Dispatchers.IO) { activitySessionStore.getSessions() }
-        calorieEntries = withContext(Dispatchers.IO) { wellnessStore.getEntries(WellnessMetric.CALORIE_INTAKE, today.minusDays(30).toString(), todayKey) }
-        weightEntries = withContext(Dispatchers.IO) { wellnessStore.getEntries(WellnessMetric.BODY_WEIGHT, today.minusDays(365).toString(), todayKey) }
+        sleepSessions = withContext(Dispatchers.IO) { sleepStore.getSessions().filter { it.included } }
+        activitySessions = withContext(Dispatchers.IO) { activitySessionStore.getSessions().filter { it.included } }
+        calorieEntries = withContext(Dispatchers.IO) {
+            wellnessStore.getEntries(WellnessMetric.CALORIE_INTAKE, today.minusDays(30).toString(), todayKey)
+                .filter { it.included }
+        }
+        weightEntries = withContext(Dispatchers.IO) {
+            wellnessStore.getEntries(WellnessMetric.BODY_WEIGHT, today.minusDays(365).toString(), todayKey)
+                .filter { it.included }
+        }
     }
 
     suspend fun persistRecord(
@@ -892,7 +910,58 @@ private fun DaymarkApp(
                 habits = habits,
                 history = history,
                 activityRecords = activityCentreItems,
+                managedRecords = managedRecords,
                 onOpenHabit = openHabit,
+                onSetRecordIncluded = { record, included ->
+                    refreshAfter(change = {
+                        val changed = withContext(Dispatchers.IO) {
+                            recordManagerRepository.setIncluded(record, included)
+                        }
+                        if (!changed) snackbarHostState.showSnackbar(
+                            "The change is saved but its linked timed-session update is still retrying."
+                        )
+                    })
+                },
+                onEditRecord = { record, change ->
+                    refreshAfter(change = {
+                        val changed = withContext(Dispatchers.IO) {
+                            recordManagerRepository.edit(record, change)
+                        }
+                        if (!changed) snackbarHostState.showSnackbar(
+                            "Daymark could not finish updating this record. Check it again after refresh."
+                        )
+                    })
+                },
+                onDeleteRecord = { record ->
+                    refreshAfter(change = {
+                        val deleted = withContext(Dispatchers.IO) {
+                            recordManagerRepository.delete(record)
+                        }
+                        if (!deleted) snackbarHostState.showSnackbar(
+                            "The record could not be fully removed yet. Daymark will retry any pending timed-session cleanup."
+                        )
+                    })
+                },
+                onBulkSetRecordsIncluded = { records, included ->
+                    refreshAfter(change = {
+                        val result = withContext(Dispatchers.IO) {
+                            recordManagerRepository.setIncludedBulk(records, included)
+                        }
+                        if (!result.succeeded) snackbarHostState.showSnackbar(
+                            "${result.affectedCount} changed; ${result.failedKeys.size} could not be updated."
+                        )
+                    })
+                },
+                onBulkDeleteRecords = { records ->
+                    refreshAfter(change = {
+                        val result = withContext(Dispatchers.IO) {
+                            recordManagerRepository.permanentlyDeleteBulk(records)
+                        }
+                        if (!result.succeeded) snackbarHostState.showSnackbar(
+                            "${result.affectedCount} deleted; ${result.failedKeys.size} could not be removed."
+                        )
+                    })
+                },
                 modifier = pageModifier
             )
             Destination.INSIGHTS -> InsightsScreen(

@@ -53,6 +53,7 @@ class HabitStore(
                 amount INTEGER NOT NULL,
                 logged_at INTEGER NOT NULL,
                 source_session_id TEXT,
+                included INTEGER NOT NULL DEFAULT 1,
                 FOREIGN KEY(habit_id) REFERENCES habits(id) ON DELETE CASCADE
             )""".trimIndent()
         )
@@ -83,6 +84,9 @@ class HabitStore(
         if (oldVersion < 5) {
             db.execSQL("ALTER TABLE habit_logs ADD COLUMN source_session_id TEXT")
             db.execSQL("CREATE UNIQUE INDEX index_habit_logs_source_session ON habit_logs(source_session_id) WHERE source_session_id IS NOT NULL")
+        }
+        if (oldVersion < 6) {
+            db.execSQL("ALTER TABLE habit_logs ADD COLUMN included INTEGER NOT NULL DEFAULT 1")
         }
     }
 
@@ -219,7 +223,8 @@ class HabitStore(
         habitId: String,
         date: String,
         amount: Int,
-        loggedAt: Long
+        loggedAt: Long,
+        included: Boolean = true
     ): Long {
         require(sourceSessionId.isNotBlank()) { "A source session ID is required." }
         require(habitId.isNotBlank()) { "A habit ID is required." }
@@ -232,6 +237,7 @@ class HabitStore(
             put("amount", amount)
             put("logged_at", loggedAt)
             put("source_session_id", sourceSessionId)
+            put("included", if (included) 1 else 0)
         }
         val db = writableDatabase
         db.beginTransaction()
@@ -259,6 +265,28 @@ class HabitStore(
     fun undoLogById(logId: Long): Boolean {
         if (logId <= 0L) return false
         return writableDatabase.delete("habit_logs", "id = ?", arrayOf(logId.toString())) == 1
+    }
+
+    fun setLogIncluded(logId: Long, included: Boolean): Boolean {
+        if (logId <= 0L) return false
+        val values = ContentValues().apply { put("included", if (included) 1 else 0) }
+        return writableDatabase.update("habit_logs", values, "id = ?", arrayOf(logId.toString())) == 1
+    }
+
+    fun updateLogById(logId: Long, date: String, amount: Int): Boolean {
+        if (logId <= 0L || amount <= 0) return false
+        java.time.LocalDate.parse(date)
+        val values = ContentValues().apply { put("log_date", date); put("amount", amount) }
+        return writableDatabase.update("habit_logs", values, "id = ?", arrayOf(logId.toString())) == 1
+    }
+
+    /** Idempotent delete for the durable timed-session deletion handoff. */
+    fun deleteActivitySessionLogBySource(sessionId: String): Boolean {
+        if (sessionId.isBlank()) return false
+        val db = writableDatabase
+        db.delete("habit_logs", "source_session_id = ?", arrayOf(sessionId))
+        return db.query("habit_logs", arrayOf("id"), "source_session_id = ?", arrayOf(sessionId),
+            null, null, null, "1").use { !it.moveToFirst() }
     }
 
     fun undoLastLog(habitId: String, date: String): Boolean {
@@ -310,7 +338,7 @@ class HabitStore(
     fun getTotalsForDate(date: String): Map<String, Int> {
         val totals = linkedMapOf<String, Int>()
         readableDatabase.rawQuery(
-            "SELECT habit_id, SUM(amount) FROM habit_logs WHERE log_date = ? GROUP BY habit_id",
+            "SELECT habit_id, SUM(amount) FROM habit_logs WHERE log_date = ? AND included = 1 GROUP BY habit_id",
             arrayOf(date)
         ).use { c ->
             while (c.moveToNext()) totals[c.getString(0)] = c.getInt(1)
@@ -322,7 +350,7 @@ class HabitStore(
         val days = linkedMapOf<String, MutableMap<String, Int>>()
         readableDatabase.rawQuery(
             """SELECT log_date, habit_id, SUM(amount)
-               FROM habit_logs WHERE log_date >= ? AND log_date <= ?
+               FROM habit_logs WHERE log_date >= ? AND log_date <= ? AND included = 1
                GROUP BY log_date, habit_id ORDER BY log_date ASC""".trimIndent(),
             arrayOf(startDate, endDate)
         ).use { c ->
@@ -347,7 +375,7 @@ class HabitStore(
             null,
             null,
             "logged_at DESC, id DESC",
-            limit.coerceIn(1, 5000).toString()
+            limit.coerceAtLeast(1).toString()
         ).use { c ->
             while (c.moveToNext()) {
                 logs += HabitLog(
@@ -355,7 +383,9 @@ class HabitStore(
                     habitId = c.getString(c.getColumnIndexOrThrow("habit_id")),
                     date = c.getString(c.getColumnIndexOrThrow("log_date")),
                     amount = c.getInt(c.getColumnIndexOrThrow("amount")),
-                    loggedAt = c.getLong(c.getColumnIndexOrThrow("logged_at"))
+                    loggedAt = c.getLong(c.getColumnIndexOrThrow("logged_at")),
+                    included = c.getInt(c.getColumnIndexOrThrow("included")) != 0,
+                    sourceSessionId = c.getString(c.getColumnIndexOrThrow("source_session_id"))
                 )
             }
         }
@@ -373,7 +403,9 @@ class HabitStore(
                     habitId = c.getString(c.getColumnIndexOrThrow("habit_id")),
                     date = c.getString(c.getColumnIndexOrThrow("log_date")),
                     amount = c.getInt(c.getColumnIndexOrThrow("amount")),
-                    loggedAt = c.getLong(c.getColumnIndexOrThrow("logged_at"))
+                    loggedAt = c.getLong(c.getColumnIndexOrThrow("logged_at")),
+                    included = c.getInt(c.getColumnIndexOrThrow("included")) != 0,
+                    sourceSessionId = c.getString(c.getColumnIndexOrThrow("source_session_id"))
                 )
             }
         }
@@ -382,6 +414,6 @@ class HabitStore(
 
     companion object {
         private const val DATABASE_NAME = "daymark.db"
-        private const val DATABASE_VERSION = 5
+        private const val DATABASE_VERSION = 6
     }
 }
