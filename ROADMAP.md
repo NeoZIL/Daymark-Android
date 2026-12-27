@@ -1,9 +1,9 @@
 # Daymark — Product Roadmap
 
-**Current milestone:** M3 — Expressive Today dashboard and tracking experiences  
-**Current version:** 0.4.0 — development build; 0.4.1 interaction refinement approved for planning, not yet implemented or released
+**Current milestone:** 0.4.3 — daily-use reliability, data safety and universal record management  
+**Current version:** 0.4.3-dev — implementation underway on `work/daymark-0.4.3-daily-use-record-management`
 
-The detailed product requirements, individual micro-features, interaction definitions and acceptance criteria live in [docs/PRODUCT_BLUEPRINT.md](docs/PRODUCT_BLUEPRINT.md).
+The governing execution contract is [docs/IMPLEMENTATION_BLUEPRINT_0.4.3.md](docs/IMPLEMENTATION_BLUEPRINT_0.4.3.md). Older M0–M8 and 0.4.1/0.4.2 sections below are historical planning records; their unchecked items are not a substitute for the 0.4.3 evidence ledger.
 
 ## M0 — Project and product foundation
 - [x] Public GitHub repository and GNU GPL-3.0-only licence.

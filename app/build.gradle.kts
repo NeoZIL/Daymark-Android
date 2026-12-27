@@ -16,8 +16,8 @@ android {
         applicationId = "dev.neozil.daymark"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.4.2-dev"
+        versionCode = 6
+        versionName = "0.4.3-dev"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

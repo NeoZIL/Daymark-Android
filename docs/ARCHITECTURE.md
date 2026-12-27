@@ -6,13 +6,22 @@ Daymark is an Android-first, offline-first application. The local database is th
 
 ## Current implementation
 
-- `ui/`: Compose application shell, navigation, screens and presentation state.
-- `ui/theme/`: botanical colour schemes, Material theme, shape tokens and typography.
-- `core/`: habit records, tracking types and pure progress/streak calculations.
-- `data/HabitStore.kt`: local `SQLiteOpenHelper` store for habit definitions and individual dated log entries. Database version 3 includes explicit migrations for archived state, sort order, tracking mode, optional goals, weekday schedules and widget presentation preferences.
-- `ui/screens/`: Today, habit library, calendar, insights and settings surfaces.
+- `ui/`: Compose application shell, four primary destinations, secondary routes, screens and presentation state.
+- `ui/theme/`: Material 3 Expressive colour, typography, shape, density, motion and Theme Studio settings.
+- `core/`: habit records, tracking types, sleep accounting and pure progress/streak calculations.
+- `data/HabitStore.kt`: live `SQLiteOpenHelper` for habits and dated progress logs (`daymark.db`, schema v4).
+- `data/SleepStore.kt`: live sleep/nap sessions (`daymark_sleep.db`, schema v3).
+- `data/ActivitySessionStore.kt`: live timed activity sessions (`daymark_activity_sessions.db`, schema v1).
+- `data/WellnessStore.kt`: live calorie and body-weight entries (`daymark_wellness.db`, schema v1).
+- SharedPreferences: live appearance, sleep-goal and Insights preferences.
+- `data/LegacyBackupManager.kt` and `LegacyRestoreManager.kt`: verified backup export, restore preview/apply, rollback protection and bounded archive/entry validation.
+- `data/room/`: Room entities, DAOs, schema migrations, legacy importer, typed record lifecycle and repository. This is currently the `daymark_room_shadow.db` migration target, not the live source of truth.
+- `ui/screens/ActivityCentreScreen.kt`: read-only History feed assembled from live legacy stores. Record Manager and Include/Exclude controls remain disconnected from navigation until the safe source-of-truth cutover.
+- `MainActivity.kt` and `ui/DaymarkApp.kt`: lifecycle-aware elapsed-time refresh. Active session timestamps persist in SQLite; no background timer service is used.
 
-The current store is intentionally a small functional foundation; it is **not Room**. Room, DAO/Flow-based observable repositories and ViewModels are planned before the product grows into reminders, widgets and backup. Avoid claiming Room or full Clean Architecture until those layers exist.
+**Important persistence boundary:** the four legacy SQLite stores plus SharedPreferences remain authoritative for the running application. The Settings migration rehearsal imports into a disposable in-memory Room database after backup verification; it does not switch writes or make the persistent Room shadow database authoritative. Do not wire UI reads/writes to the shadow database or delete/rename legacy files before the external backup, disposable restore/import rehearsal and exact data-parity gate pass on the installed device.
+
+The Room layer already contains an atomic completion lifecycle for timed sessions and linked progress, but live timed-activity completion still writes to the activity and habit legacy databases separately. This crash window remains an explicit 0.4.3 blocker until a verified canonical-store cutover.
 
 ## Target boundaries
 

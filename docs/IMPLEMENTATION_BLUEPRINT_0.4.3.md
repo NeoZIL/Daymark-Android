@@ -5,7 +5,7 @@
 **Repository:** NeoZIL/Daymark-Android  
 **Planning branch:** plan/daymark-0.4.3-daily-use-record-management  
 **Source baseline:** plan/daymark-0.4.2-daily-use-reliability-color-picker at 6f28eb4292c0908123c24e70a8f1a527f0f3efbd  
-**Scope:** Planning and verification specification only. No application source has been changed for this blueprint.  
+**Scope:** Approved implementation and verification specification for the 0.4.3 work branch. Source changes are tracked in the implementation ledger and Git history.  
 **Approval state:** Approved by the user on 27 December 2026; implementation is underway on the dedicated work branch. The actual-device backup and safe-cutover gates remain mandatory.
 
 This document is the execution contract for Daymark 0.4.3. It turns the daily-use observations into ordered implementation phases, testable acceptance criteria and a maintained evidence ledger. It is deliberately conservative: preserve real user data, reuse the existing 0.4.2 foundation, make the smallest necessary UI changes, and do not build a second competing data system.

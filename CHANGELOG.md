@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.3-dev — Daily-use reliability and record management (in development)
+
+- Added lifecycle-aware elapsed-time refresh. Persisted timestamps remain the source of truth; refresh runs only while the Activity is resumed and while a sleep/timed session is active.
+- Serialized active sleep/timed-activity session checks and inserts in SQLite write transactions; added store-reopen persistence instrumentation tests.
+- Added a read-only Global Activity Centre inside History using live legacy-store records, with module, text-search and 7/30/90/365-day/all-time filters.
+- Added exact-ID 8-second Undo with confirmation for newly inserted calorie, body-weight and manually added completed sleep records; habit progress retains exact-ID Undo.
+- Bounded backup archive/manifest/database/preferences verification and reject unexpected/duplicate ZIP entries and size mismatches.
+- Added Activity Centre filter/builder/date-boundary tests, bounded habit-log query tests, and exact-ID wellness deletion tests.
+- Updated app version metadata to 0.4.3-dev (versionCode 6) and refreshed architecture, CI and project status documentation.
+
+**Important limitations:** Room remains a shadow migration target, not the live source of truth. Full Record Manager, Include/Exclude and atomic timed-session completion are not connected to live navigation until an external verified backup, disposable restore/import rehearsal and exact data parity pass on the installed device. Emulator UI execution and physical-device verification remain outstanding. This development build is not yet migration-certified or production-ready.
+
+**Validation:** Consult the GitHub Actions run for this commit. Unit-test success, signed artifact upload and device-level test execution must be reported separately.
+
 ## 0.4.0 — Flexible tracking and expressive refinement (development build)
 - Added reusable check-in, counter, amount, timed-session and measurement tracking modes.
 - Added optional goals, weekday schedules, daily-goal participation, three card layouts and four progress displays per habit, with a SQLite v2→v3 migration.
