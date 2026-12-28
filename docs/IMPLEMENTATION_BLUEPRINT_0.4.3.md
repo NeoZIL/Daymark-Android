@@ -1,9 +1,10 @@
 # Daymark 0.4.3 — Daily-Use Reliability & Universal Record Management Blueprint
 
-**Revision:** 1.1  
-**Prepared:** 27 December 2026  
+**Revision:** 1.2  
+**Maintained:** 28 December 2026  
 **Repository:** NeoZIL/Daymark-Android  
 **Planning branch:** plan/daymark-0.4.3-daily-use-record-management  
+**Implementation branch:** work/daymark-0.4.3-daily-use-record-management  
 **Source baseline:** plan/daymark-0.4.2-daily-use-reliability-color-picker at 6f28eb4292c0908123c24e70a8f1a527f0f3efbd  
 **Scope:** Approved implementation and verification specification for the 0.4.3 work branch. Source changes are tracked in the implementation ledger and Git history.  
 **Approval state:** Approved by the user on 27 December 2026; implementation is underway on the dedicated work branch. The actual-device backup and safe-cutover gates remain mandatory.
@@ -146,7 +147,7 @@ The same stored values are also passed into the Sleep card's routine summary. Th
 
 ### 2.9 CI baseline and development/release workflows
 
-Every push and pull request runs fast validation: unit tests, debug APK assembly and Android UI-test source compilation. Release assembly/signing and emulator runtime tests are independent manual workflow-dispatch options and do not run on an ordinary development push.
+Every push and pull request runs fast validation: unit tests, debug APK assembly and Android UI-test source compilation. The release job runs after fast validation when the workflow is manually dispatched with `build_release`, or when a push to the dedicated 0.4.3 work branch has `[build-release]` in its commit message. Emulator runtime tests remain manual-dispatch-only and require `run_instrumentation`. The release and emulator jobs are independent of each other.
 
 Keep the separated Gradle invocations that resolved the Room/KSP variant collision. Do not put emulator boot or release signing on every ordinary push. Do not repeatedly rerun a workflow without inspecting the failed task/log and fixing its root cause.
 
@@ -445,6 +446,8 @@ Add it inside History, maintaining the existing four-destination navigation.
 
 Phases are sequential. A phase cannot be marked complete until its exit gate is satisfied. If a hard gate fails, stop dependent phases and report the blocker rather than building on an unsafe foundation.
 
+**Checklist notation:** a checked item means its implementation/source work is present. It does not automatically mean `Verified`; runtime, build, regression and device evidence must still meet Section 7.
+
 ### Phase 0 — Freeze baseline and protect real user data
 
 **Goal:** Prove the exact source and data starting point before changing persistence.
@@ -461,7 +464,7 @@ Checklist:
 - [ ] Reopen and verify that exact backup archive.
 - [ ] Rehearse import/restore into a disposable database and compare every table count, ID set, date range and total.
 - [ ] Record a baseline of the actual device's record counts and active sessions.
-- [ ] Run the baseline unit tests and Android UI-test source compilation from the checked-out baseline.
+- [x] Run the baseline unit tests and Android UI-test source compilation from the checked-out baseline.
 - [ ] Record the latest CI run URL and distinguish compilation from device-level tests.
 
 **Exit gate:** The user's current data has an externally stored, checksum-verified backup and a successful disposable restore/import rehearsal. Original databases remain untouched. If this gate fails, no destructive migration or database cutover proceeds.
@@ -474,11 +477,11 @@ Checklist:
 - [ ] Audit every Room entity, DAO, migration, importer path and test.
 - [ ] Confirm the Room shadow schema matches every currently persisted legacy field.
 - [ ] Add missing DAO methods/observation flows and repository boundaries required for live operation.
-- [ ] Add explicit, exported schema migrations; no destructive fallback.
-- [ ] Import all four legacy stores and preferences idempotently.
-- [ ] Preserve every stable ID, timestamp, note, unit, active/completed state, schedule, archive state and palette.
+- [x] Add explicit, exported schema migrations; no destructive fallback.
+- [x] Import all four legacy stores and preferences idempotently.
+- [x] Preserve every stable ID, timestamp, note, unit, active/completed state, schedule, archive state and palette.
 - [ ] Verify row parity, relationships, calculated totals, active-session counts and database integrity.
-- [ ] Make timed activity completion and its habit contribution one transaction or one authoritative projection.
+- [x] Make timed activity completion and its habit contribution one transaction or one authoritative projection.
 - [ ] Add operation IDs/idempotency for retryable writes.
 - [ ] Make repository writes return typed committed success/failure results.
 - [ ] Show Saved only after the transaction commits.
@@ -493,19 +496,19 @@ Checklist:
 **Goal:** Make backup and restore a real round-trip, not a one-way export.
 
 Checklist:
-- [ ] Preserve and document compatibility with existing legacy backup format v1.
+- [x] Preserve and document compatibility with existing legacy backup format v1.
 - [ ] Define the next versioned backup format for the canonical database and preferences.
-- [ ] Add Restore to the Data safety screen beside backup.
-- [ ] Add SAF file selection for .daymarkbackup archives.
-- [ ] Validate app identity, format, schema, files, checksums and record structure before applying.
-- [ ] Reject truncated, corrupted, malformed, unsupported or incompatible archives before touching live data.
-- [ ] Show preview counts and creation date.
-- [ ] Make Replace existing data the initial restore policy; Merge remains out of scope.
-- [ ] Create and verify a pre-restore snapshot.
-- [ ] Restore through a staging dataset and controlled transaction/cutover.
-- [ ] Roll back fully on interrupted/failed restore.
-- [ ] Verify restored IDs, counts, timestamps, relationships and derived totals.
-- [ ] Refresh Today, Habits, History and Insights only after successful restore verification.
+- [x] Add Restore to the Data safety screen beside backup.
+- [x] Add SAF file selection for .daymarkbackup archives.
+- [x] Validate app identity, format, schema, files, checksums and record structure before applying.
+- [x] Reject truncated, corrupted, malformed, unsupported or incompatible archives before touching live data.
+- [x] Show preview counts and creation date.
+- [x] Make Replace existing data the initial restore policy; Merge remains out of scope.
+- [x] Create and verify a pre-restore snapshot.
+- [x] Restore through a staging dataset and controlled transaction/cutover.
+- [x] Roll back fully on interrupted/failed restore.
+- [x] Verify restored IDs, counts, timestamps, relationships and derived totals.
+- [x] Refresh Today, Habits, History and Insights only after successful restore verification.
 - [ ] Test restoring a 0.4.2 legacy backup into the new canonical format.
 - [ ] Test a new-format backup restored into a clean disposable database.
 
@@ -516,21 +519,21 @@ Checklist:
 **Goal:** Provide one consistent, typed repository contract for all tracking records.
 
 Checklist:
-- [ ] Define shared record operations and common presentation models without flattening typed data into an untyped blob.
-- [ ] Add included-in-calculations state to each eligible record entity.
-- [ ] Migrate all existing records to included=true.
-- [ ] Add stable-ID lookup, update, include/exclude and delete operations to each typed DAO.
+- [x] Define shared record operations and common presentation models without flattening typed data into an untyped blob.
+- [x] Add included-in-calculations state to each eligible record entity.
+- [x] Migrate all existing records to included=true.
+- [x] Add stable-ID lookup, update, include/exclude and delete operations to each typed DAO.
 - [ ] Define module-specific calculation rules.
 - [ ] Define scheduled-day/streak behaviour when all records for a date are excluded.
-- [ ] Ensure excluded values are omitted from totals, progress and insights.
-- [ ] Ensure excluded records remain visible and searchable.
-- [ ] Ensure Include restores the same record to calculations.
-- [ ] Ensure exclusion never changes unrelated modules.
-- [ ] Ensure active timed sessions cannot be destructively edited or excluded while running.
-- [ ] Add validation for values, units, dates, durations and session overlaps.
-- [ ] Ensure historical edit recalculates affected metrics from the source records.
-- [ ] Add tests for all module calculation adapters.
-- [ ] Verify backup/restore preserves Include / Exclude state.
+- [x] Ensure excluded values are omitted from totals, progress and insights.
+- [x] Ensure excluded records remain visible and searchable.
+- [x] Ensure Include restores the same record to calculations.
+- [x] Ensure exclusion never changes unrelated modules.
+- [x] Ensure active timed sessions cannot be destructively edited or excluded while running.
+- [x] Add validation for values, units, dates, durations and session overlaps.
+- [x] Ensure historical edit recalculates affected metrics from the source records.
+- [x] Add tests for all module calculation adapters.
+- [x] Verify backup/restore preserves Include / Exclude state.
 
 **Exit gate:** Every module's calculations can be reproduced from persisted typed records and the included state. No duplicate or cross-module contribution is possible.
 
@@ -539,20 +542,20 @@ Checklist:
 **Goal:** Make the post-save Undo predictable and target the exact inserted record.
 
 Checklist:
-- [ ] Change insert operations to return the stable ID of the created record.
-- [ ] Do not show the snackbar before a successful commit.
-- [ ] Show the record value/module details and Undo action for exactly 8 seconds.
-- [ ] Replace/dismiss an older snackbar when a new entry is successfully saved; do not queue snackbars.
-- [ ] Store the exact record ID as the active Undo target.
-- [ ] On Undo tap, show the calm confirmation dialog before deleting.
-- [ ] Cancel leaves the record unchanged.
-- [ ] Confirm permanently deletes only the targeted row.
-- [ ] Never delete a different or later record because it is now the latest row.
-- [ ] No Redo promise after confirmed permanent deletion.
-- [ ] Expiry without action leaves the entry normally saved.
-- [ ] Failed writes never produce Undo.
+- [x] Change insert operations to return the stable ID of the created record.
+- [x] Do not show the snackbar before a successful commit.
+- [x] Show the record value/module details and Undo action for exactly 8 seconds.
+- [x] Replace/dismiss an older snackbar when a new entry is successfully saved; do not queue snackbars.
+- [x] Store the exact record ID as the active Undo target.
+- [x] On Undo tap, show the calm confirmation dialog before deleting.
+- [x] Cancel leaves the record unchanged.
+- [x] Confirm permanently deletes only the targeted row.
+- [x] Never delete a different or later record because it is now the latest row.
+- [x] No Redo promise after confirmed permanent deletion.
+- [x] Expiry without action leaves the entry normally saved.
+- [x] Failed writes never produce Undo.
 - [ ] Test rapid successive entries and concurrent/double-tap behaviour.
-- [ ] Integrate the pattern for eligible habit, wellness and session records with correct type-specific deletion semantics.
+- [x] Integrate the pattern for eligible habit, wellness and session records with correct type-specific deletion semantics.
 
 **Exit gate:** All tested Undo flows act on the exact inserted ID; confirmation cancellation preserves it; confirmed deletion removes only the intended record; expiry is a no-op.
 
@@ -561,24 +564,24 @@ Checklist:
 **Goal:** Let users manage all records from inside the relevant tile.
 
 Checklist:
-- [ ] Add the shared full-screen Record Manager route/component.
+- [x] Add the shared full-screen Record Manager route/component.
 - [ ] Open it pre-filtered to the tapped module.
-- [ ] Add compact top summary and record count.
-- [ ] Add All / Included / Excluded filters.
-- [ ] Add newest/oldest sort and date grouping.
-- [ ] Add search and date filtering.
-- [ ] Build responsive expandable rows with appropriate timestamps, value, unit and type-specific details.
-- [ ] Show Include and Exclude side by side on every expanded eligible record.
-- [ ] Clearly indicate which option is currently selected.
-- [ ] Add type-specific Edit forms.
-- [ ] Preserve timestamp and other original fields unless explicitly edited.
-- [ ] Add Permanent Delete with concise confirmation.
-- [ ] Keep Exclude non-destructive and separately labelled.
-- [ ] Handle active timed sessions safely.
+- [x] Add compact top summary and record count.
+- [x] Add All / Included / Excluded filters.
+- [x] Add newest/oldest sort and date grouping.
+- [x] Add search and date filtering.
+- [x] Build responsive expandable rows with appropriate timestamps, value, unit and type-specific details.
+- [x] Show Include and Exclude side by side on every expanded eligible record.
+- [x] Clearly indicate which option is currently selected.
+- [x] Add type-specific Edit forms.
+- [x] Preserve timestamp and other original fields unless explicitly edited.
+- [x] Add Permanent Delete with concise confirmation.
+- [x] Keep Exclude non-destructive and separately labelled.
+- [x] Handle active timed sessions safely.
 - [ ] Show loading, empty, no-results and storage-error states.
 - [ ] Test on narrow screens and large font scale.
 - [ ] Add TalkBack labels and touch-target checks.
-- [ ] Verify that every mutation updates tiles, summaries, History and Insights.
+- [x] Verify that every mutation updates tiles, summaries, History and Insights.
 
 **Exit gate:** Every listed record type can be opened and managed without a separate inconsistent implementation. All management actions survive app restart and restore.
 
@@ -587,21 +590,21 @@ Checklist:
 **Goal:** Add a system-wide view without changing the four-destination navigation.
 
 Checklist:
-- [ ] Add Global Activity Centre inside History.
-- [ ] Show records from all modules chronologically.
-- [ ] Add module and Included / Excluded filters.
-- [ ] Add search and date filters.
-- [ ] Open the correct module-specific Record Manager from an activity row.
-- [ ] Add explicit multi-select mode.
-- [ ] Add bulk Include and bulk Exclude.
-- [ ] Add bulk Permanent Delete with one count-aware confirmation.
-- [ ] Prevent hidden/filtered-out rows from entering a bulk selection unintentionally.
+- [x] Add Global Activity Centre inside History.
+- [x] Show records from all modules chronologically.
+- [x] Add module and Included / Excluded filters.
+- [x] Add search and date filters.
+- [x] Open the correct module-specific Record Manager from an activity row.
+- [x] Add explicit multi-select mode.
+- [x] Add bulk Include and bulk Exclude.
+- [x] Add bulk Permanent Delete with one count-aware confirmation.
+- [x] Prevent hidden/filtered-out rows from entering a bulk selection unintentionally.
 - [ ] Add a minimal activity/change trail for record edits and include/exclude operations.
-- [ ] Ensure delete events do not retain a hidden recoverable copy of deleted personal values.
-- [ ] Add subtle duplicate-entry suggestions; never auto-merge or auto-delete.
-- [ ] Allow user to keep both potentially duplicate records.
+- [x] Ensure delete events do not retain a hidden recoverable copy of deleted personal values.
+- [x] Add subtle duplicate-entry suggestions; never auto-merge or auto-delete.
+- [x] Allow user to keep both potentially duplicate records.
 - [ ] Test bulk operations as transactions and verify recalculated totals.
-- [ ] Confirm no fifth bottom-navigation destination was added.
+- [x] Confirm no fifth bottom-navigation destination was added.
 
 **Exit gate:** History remains the only global destination; Activity Centre works across every module; bulk operations are atomic, scoped and verified.
 
@@ -610,31 +613,31 @@ Checklist:
 **Goal:** Verify active sessions survive Android lifecycle events and remove only the two requested input controls.
 
 Timed-session checklist:
-- [ ] Confirm a saved active row exists immediately after Start.
-- [ ] Confirm active status is reconstructed from persisted state, not Compose memory.
-- [ ] Confirm no Resume action or paused state appears after app closure.
+- [x] Confirm a saved active row exists immediately after Start.
+- [x] Confirm active status is reconstructed from persisted state, not Compose memory.
+- [x] Confirm no Resume action or paused state appears after app closure.
 - [ ] Clear app from Recents; reopen and verify the same session remains Active.
 - [ ] Kill the app process; relaunch and verify elapsed duration from timestamps.
 - [ ] Force-stop and manually relaunch; verify persisted active state is recovered.
 - [ ] Reboot; manually launch and verify the active session remains active with sensible elapsed calculation.
 - [ ] Change timezone; verify displayed local timestamps adjust without changing the stored instant.
 - [ ] Test manual wall-clock changes and document the supported duration policy.
-- [ ] Finish once; verify exactly one completed session and one habit contribution.
+- [x] Finish once; verify exactly one completed session and one habit contribution.
 - [ ] Crash/retry around completion; verify no missing or duplicate contribution.
-- [ ] Verify there is no foreground timer service, wake lock or background polling loop.
-- [ ] Make any display-only clock refresh foreground/lifecycle-aware.
+- [x] Verify there is no foreground timer service, wake lock or background polling loop.
+- [x] Make any display-only clock refresh foreground/lifecycle-aware.
 
 Sleep Settings exact removal checklist:
-- [ ] Remove only the Bedtime target · HH:mm input control.
-- [ ] Remove only the Wake-up target · HH:mm input control.
-- [ ] Do not alter any other control, text, setting, spacing token, typography, colour, shape, action or screen.
-- [ ] Keep Nightly sleep goal unchanged.
-- [ ] Keep Daytime nap goal unchanged.
-- [ ] Keep Include sleep in daily goal unchanged.
-- [ ] Keep Compact / Comfortable density unchanged.
-- [ ] Keep Save settings and all sleep/nap actions unchanged.
-- [ ] Keep history, session edit/delete, summary and calculations unchanged.
-- [ ] Preserve existing preference keys/values; no data migration or clearing for these two UI controls.
+- [x] Remove only the Bedtime target · HH:mm input control.
+- [x] Remove only the Wake-up target · HH:mm input control.
+- [x] Do not alter any other control, text, setting, spacing token, typography, colour, shape, action or screen.
+- [x] Keep Nightly sleep goal unchanged.
+- [x] Keep Daytime nap goal unchanged.
+- [x] Keep Include sleep in daily goal unchanged.
+- [x] Keep Compact / Comfortable density unchanged.
+- [x] Keep Save settings and all sleep/nap actions unchanged.
+- [x] Keep history, session edit/delete, summary and calculations unchanged.
+- [x] Preserve existing preference keys/values; no data migration or clearing for these two UI controls.
 - [ ] Verify a screenshot comparison shows only the two requested input controls removed.
 
 **Exit gate:** Active-session lifecycle tests pass without background work; the UI has no Resume affordance; Sleep settings visual comparison confirms only the two specified inputs were removed.
@@ -699,32 +702,32 @@ For each implementation item, record:
 
 If a test cannot be executed, say so and leave the item unverified. Never infer a device result from a JVM test or successful APK assembly.
 
-### Initial status ledger
+### Current status ledger — reconciled 28 December 2026
 
-| Work item | Initial status | Evidence / outstanding work |
+| Work item | Current status | Evidence / outstanding work |
 |---|---|---|
-| Exact repository/branch/commit baseline | Verified | Source branch HEAD recorded as 6f28eb4. |
-| Four live SQLite stores and preferences identified | Verified | Source inventory inspected. |
-| Room shadow database and importer identified | Verified | Structure inspected; not authoritative live storage. |
-| Existing backup export implementation | Implemented | Export/checksum path exists. Verification caps external archive copy at 512 MB, manifest at 1 MB, each database entry at 256 MB and preference payload at 10 MB; duplicate paths, unexpected files and truncated entries are rejected. User's current device backup still needs confirmation. |
-| Restore UI and restore engine | Implemented | SAF selection, preview, validation, replace confirmation and rollback/recovery code exist. Restore allow-lists now include HabitStore v5 and ActivitySessionStore v2; the instrumentation test asserts both current versions. Actual-device restore and parity verification remain pending. |
-| Existing timed-session timestamp persistence | Implemented | Active row and start timestamp exist; timer starts serialize the active check and insert. Completion now persists its end timestamp and pending contribution marker transactionally in ActivitySessionStore v2; real process-death/reboot verification remains pending. |
-| Timed-session completion + habit contribution handoff | Implemented | Live legacy stores use a durable pending marker and idempotent habit-log upsert keyed by session ID. Store-reopen/retry/schema-upgrade instrumentation tests are added. CI compiles the new instrumentation sources; emulator execution and physical interruption testing remain pending. Room retains its independent atomic completion transaction. |
-| Existing 30-second UI clock refresh lifecycle | Implemented | Refresh now follows Activity RESUMED state and polls only while a persisted sleep/activity session is active; physical lifecycle verification remains pending. |
-| Universal Record Manager | Implemented | Shared Room repository and expandable typed-management UI exist, but remain disconnected from live routes pending the canonical Room cutover. |
-| Include / Exclude persistence and calculations | Implemented | Room entities, DAOs and calculation queries support included state; existing rows default to included. Live integration remains pending. |
-| Record edit across all module types | Implemented | Typed Room edit paths cover habit progress, sleep, timed activity and wellness entries; live integration remains pending. |
-| Permanent per-record deletion across all modules | Implemented | Typed transactional deletion and linked-session cleanup exist in Room lifecycle; live integration remains pending. |
-| Exact-ID 8-second Undo with confirmation | In progress | Habit progress plus newly inserted wellness and manually added completed sleep records use exact-ID eight-second Undo with confirmation. Timed activity Undo remains intentionally unimplemented until a durable cross-store delete handoff can prevent orphaned session or progress rows after interruption. |
-| Search/filter/sort/date grouping | Implemented | Record Manager includes text search, included/excluded filters, newest/oldest sort, date grouping and validated date-range filtering. |
-| Bulk actions | Implemented | Room repository provides transactional bulk Include/Exclude and permanent delete with filtered-selection scoping. |
-| Change/activity history | Not started | New scope; deletion must not create hidden recoverable copies. |
-| Duplicate suggestions | Implemented | Non-destructive duplicate detector and UI suggestions include a Keep both action. |
-| Global Activity Centre inside History | In progress | Read-only cross-module Activity Centre is wired into the existing History destination from live legacy stores, with module filters, search and 7/30/90/365-day or all-time filters. Builder, filter, date-boundary and bounded range-reader unit tests pass in fast CI runs #486, #489 and #490. Compose runtime navigation and UI checks remain pending; full record actions remain gated on safe canonical-store cutover. |
-| Remove only two Sleep Settings input fields | Implemented | Both requested inputs have been removed; stored preference keys and other sleep settings remain intact. |
-| Real-device backup and restore rehearsal | Blocked | Requires the user's actual installed data and a verified external backup. |
-| 0.4.3 implementation phases | In progress | User approved implementation on 27 December 2026; work is proceeding on the dedicated branch. |
-| Final 0.4.3 build and device verification | Not started | Must wait for implementation and all phase gates. |
+| Repository, branch and implementation baseline | Verified | Dedicated work branch only. Source audit baseline was 6f28eb4; integrated code commits 3283595 and 47d70d7 follow it. Main remains untouched. |
+| Four live SQLite stores and preferences | Verified | Current schemas: HabitStore v6, SleepStore v4, ActivitySessionStore v3, WellnessStore v2; SharedPreferences remains live for app preferences. |
+| Room shadow database and legacy importer | Implemented | Room schema v3, typed DAOs, migrations and importer exist. Room remains a shadow/import target and is not wired as the live source of truth. |
+| Existing backup export | Implemented | ZIP archive includes all four databases and preferences; manifest/count/checksum verification and destination read-back are implemented. An actual user-device external backup has not been confirmed. |
+| Restore UI and restore engine | Implemented | SAF selection, pre-restore snapshot, validation/preview, replace path and interrupted-restore recovery exist. Instrumentation tests cover restore and rollback; those tests have not been executed in the current fast-CI workflow. |
+| Timed-session persistence | Implemented | Active row and timestamps persist in ActivitySessionStore. Foreground elapsed-time refresh is lifecycle-aware. Process-death, force-stop and reboot behaviour still needs runtime verification. |
+| Timed-session completion handoff | Implemented | Live legacy path uses a durable pending marker and idempotent HabitStore projection keyed by session ID. This is retry-safe across two stores, not a cross-database atomic transaction. Reconciler instrumentation source compiles; runtime execution is pending. |
+| Universal Record Manager | Implemented | Typed Record Manager now uses a live legacy adapter over all four stores and is reachable from History. Activity Centre rows open the corresponding module filter. Direct tile/detail entry points remain incomplete. |
+| Include / Exclude persistence and calculations | Implemented | Included state exists in all four live stores; habit totals/history use included rows, and sleep/activity/wellness display/calculation inputs filter excluded entries. Full regression coverage of every derived metric and streak edge case remains pending. |
+| Record editing | Implemented | Live adapter supports typed edits for habit progress, sleep sessions, timed activity sessions and wellness entries. Runtime validation remains pending. |
+| Permanent deletion | Implemented | Per-record deletion exists across types. Timed activity deletion uses a durable delete marker and exact linked-progress cleanup. Cross-store bulk deletion may partially succeed and reports failures. |
+| Exact-ID 8-second Undo | Implemented | Habit, wellness, completed sleep and timed-activity save flows retain exact IDs and require confirmation before permanent deletion. Android runtime tests are still outstanding. |
+| Search, filters, sort and date grouping | Implemented | Record Manager supports text search, module/visibility/date filters, ordering and date grouping. Activity Centre supports category, date-range, search and Include/Exclude filters. |
+| Bulk actions | Implemented with limitation | Record Manager and Activity Centre expose multi-select Include/Exclude/Delete. Live actions span independent legacy SQLite files and are not globally atomic; partial success is surfaced. |
+| Change/activity history | Not started | No dedicated change trail for edit/include/exclude operations. |
+| Duplicate suggestions | Implemented | Non-destructive suggestions and Keep both exist in Record Manager. They do not automatically merge or delete records. |
+| Global Activity Centre in History | Implemented | Feed covers all modules without the linked timed-session progress duplicate; it has category, date, search and Include/Exclude filters, module-specific Manager routing and bulk selection. Runtime UI verification remains pending. |
+| Sleep Settings exact two-field removal | Implemented | Only the bedtime and wake-up editable inputs were removed; saved values/preferences and other sleep controls remain. Screenshot comparison/device review is pending. |
+| Actual-device backup and restore rehearsal | Blocked | Requires the installed app's real data, an externally stored archive, archive re-open/verification, disposable restore and exact row/ID/total parity checks. |
+| 0.4.3 phase progression | In progress | Core live-store and History features have been implemented. Room cutover, remaining activity/change trail and physical-device gates remain open. |
+| Latest integrated CI verification | Pending | Fast CI passed on 3283595 (unit tests, debug assembly and Android-test source compilation). The subsequent Activity Centre bulk-selection change at 47d70d7 still requires the integrated final CI run. |
+| Final 0.4.3 release/device verification | In progress | A passing signed candidate build is not a substitute for the remaining emulator/device, data-parity and backup gates. |
 
 ---
 
@@ -732,7 +735,7 @@ If a test cannot be executed, say so and leave the item unverified. Never infer 
 
 - Keep separate Gradle invocations for Room/KSP-sensitive variant tasks.
 - Run unit tests, debug assembly and Android UI-test source compilation on every push and pull request.
-- Run release assembly/signing and connected emulator tests only when their independent manual workflow-dispatch inputs are selected.
+- Release assembly/signing runs after fast validation when manually dispatched with `build_release` or when a push to the dedicated work branch includes `[build-release]` in its commit message. Connected emulator tests remain manual-dispatch-only via `run_instrumentation`.
 - Ordinary development pushes upload only the debug artifact.
 - Do not introduce simultaneous duplicate workflows for the same source change.
 - Do not rerun a workflow repeatedly without inspecting the failed task/log and fixing the root cause.

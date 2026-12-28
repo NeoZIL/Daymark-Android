@@ -2,21 +2,22 @@
 
 ## Direction
 
-Daymark is an Android-first, offline-first application. The local database is the source of truth for habits and dated progress logs. Remote services must never be required for basic tracking.
+Daymark is an Android-first, offline-first application. The four existing local SQLite stores plus SharedPreferences currently provide the live source of truth for structured records and app preferences. Remote services must never be required for basic tracking.
 
 ## Current implementation
 
 - `ui/`: Compose application shell, four primary destinations, secondary routes, screens and presentation state.
 - `ui/theme/`: Material 3 Expressive colour, typography, shape, density, motion and Theme Studio settings.
 - `core/`: habit records, tracking types, sleep accounting and pure progress/streak calculations.
-- `data/HabitStore.kt`: live `SQLiteOpenHelper` for habits and dated progress logs (`daymark.db`, schema v4).
-- `data/SleepStore.kt`: live sleep/nap sessions (`daymark_sleep.db`, schema v3).
-- `data/ActivitySessionStore.kt`: live timed activity sessions (`daymark_activity_sessions.db`, schema v1).
-- `data/WellnessStore.kt`: live calorie and body-weight entries (`daymark_wellness.db`, schema v1).
+- `data/HabitStore.kt`: live `SQLiteOpenHelper` for habits and dated progress logs (`daymark.db`, schema v6).
+- `data/SleepStore.kt`: live sleep/nap sessions (`daymark_sleep.db`, schema v4).
+- `data/ActivitySessionStore.kt`: live timed activity sessions (`daymark_activity_sessions.db`, schema v3).
+- `data/WellnessStore.kt`: live calorie and body-weight entries (`daymark_wellness.db`, schema v2).
 - SharedPreferences: live appearance, sleep-goal and Insights preferences.
 - `data/LegacyBackupManager.kt` and `LegacyRestoreManager.kt`: verified backup export, restore preview/apply, rollback protection and bounded archive/entry validation.
 - `data/room/`: Room entities, DAOs, schema migrations, legacy importer, typed record lifecycle and repository. This is currently the `daymark_room_shadow.db` migration target, not the live source of truth.
-- `ui/screens/ActivityCentreScreen.kt`: read-only History feed assembled from live legacy stores. Record Manager and Include/Exclude controls remain disconnected from navigation until the safe source-of-truth cutover.
+- `data/LegacyRecordManagerRepository.kt`: typed live adapter over the four legacy stores for Record Manager operations.
+- `ui/screens/ActivityCentreScreen.kt`: global chronological History feed with category/date/search/Include-Exclude filters, exact linked-session de-duplication, module-specific Record Manager routing and scoped bulk actions. Record management currently targets the live legacy stores; Room remains disconnected from normal app reads/writes.
 - `MainActivity.kt` and `ui/DaymarkApp.kt`: lifecycle-aware elapsed-time refresh. Active session timestamps persist in SQLite; no background timer service is used.
 
 **Important persistence boundary:** the four legacy SQLite stores plus SharedPreferences remain authoritative for the running application. The Settings migration rehearsal imports into a disposable in-memory Room database after backup verification; it does not switch writes or make the persistent Room shadow database authoritative. Do not wire UI reads/writes to the shadow database or delete/rename legacy files before the external backup, disposable restore/import rehearsal and exact data-parity gate pass on the installed device.

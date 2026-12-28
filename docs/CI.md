@@ -27,17 +27,17 @@ The Room/KSP variant work remains in separate Gradle invocations. Do not combine
 
 ## Optional integration and release checkpoints
 
-Use **Actions → Android CI → Run workflow** on the desired branch. The two optional inputs are independent:
+Use **Actions → Android CI → Run workflow** on the desired branch for the optional emulator suite and for an explicitly requested release build. The two inputs are independent:
 
 - **Build release**: assembles the release APK, signs it with the configured GitHub Actions secrets/variables, verifies the APK signature and zip alignment, and uploads `daymark-release-signed-<commit>`.
 - **Run instrumentation**: boots the API 35 Google APIs emulator and runs `:app:connectedDebugAndroidTest`.
 
-Leave both unchecked for ordinary development validation. Select either or both only at an integration/release checkpoint. The emulator suite is not executed by ordinary push or pull-request runs.
+The dedicated 0.4.3 work branch also has a guarded release trigger: a push whose commit message contains `[build-release]` starts release assembly/signing after fast validation passes. Emulator runtime tests remain manual-dispatch-only and are not run by an ordinary push or pull request.
 
 ## Signing and artifacts
 
 - Ordinary push and pull-request runs upload only the debug APK.
-- Release signing runs only when the manual **Build release** input is selected.
+- Release signing runs when the manual **Build release** input is selected, or on the guarded 0.4.3 work-branch push trigger containing `[build-release]`.
 - The emulator job runs only when the manual **Run instrumentation** input is selected.
 - Keep the keystore, passwords and private signing material out of the repository.
 

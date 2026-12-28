@@ -2,7 +2,7 @@
 
 **Revision:** 1.4  
 **Research date:** 26 December 2026  
-**Status:** Product requirements are established. The 0.4.2 daily-use reliability, colour-picker and touch-feedback refinement is specified in a separate planning blueprint and awaits user approval before implementation.
+**Status:** Product requirements are established. The 0.4.2 reliability and colour-refinement blueprint is historical predecessor scope. Current 0.4.3 implementation is active on `work/daymark-0.4.3-daily-use-record-management`; its dedicated implementation blueprint governs phase order, data-protection gates and evidence status.
 
 Daymark is an original Android habit and personal-progress product. No single reference app is the base. The uploaded videos, Habitual, Loop, Asusual, Kadam, Streak, Tsuzuku and Habitized are independent references for selected interactions, feature behaviours and design patterns.
 
@@ -379,4 +379,4 @@ This addendum makes the following product requirements explicit:
 - Backups include user records, appearance/preferences and named custom palettes. A backup is reported successful only after it is fully written and verified.
 - Settings section-header feedback must be bounded by the intended rounded shape.
 - Custom palette editing supports synchronized RGB, HSV, HEX and alpha inputs with a real-time preview.
-- No 0.4.2 application implementation begins until the dedicated blueprint is approved.
+- Historical approval gate: 0.4.2 implementation was not authorised until its dedicated blueprint was approved. The current 0.4.3 execution gate is governed by `IMPLEMENTATION_BLUEPRINT_0.4.3.md`.
