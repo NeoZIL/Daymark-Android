@@ -366,6 +366,9 @@ fun CalendarScreen(
         if (showActivityCentre) {
             ActivityCentreScreen(
                 records = activityRecords,
+                managedRecords = managedRecords,
+                onBulkSetIncluded = onBulkSetRecordsIncluded,
+                onBulkDelete = onBulkDeleteRecords,
                 onManageRecords = { module ->
                     recordManagerModuleName = module.name
                     showActivityCentre = false

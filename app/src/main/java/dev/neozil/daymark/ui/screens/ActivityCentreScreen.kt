@@ -13,11 +13,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Card
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +38,7 @@ import dev.neozil.daymark.data.ActivitySession
 import dev.neozil.daymark.data.WellnessEntry
 import dev.neozil.daymark.data.WellnessMetric
 import dev.neozil.daymark.data.room.ManagedRecordModule
+import dev.neozil.daymark.data.room.ManagedRecordItem
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -63,6 +67,7 @@ internal enum class ActivityCentreInclusionFilter(
 
 data class ActivityCentreItem(
     val id: String,
+    val recordKey: String = id,
     val category: ActivityCentreCategory,
     val title: String,
     val detail: String,
@@ -98,6 +103,7 @@ internal fun buildActivityCentreItems(
             add(
                 ActivityCentreItem(
                     id = "habit-log:${log.id}",
+                    recordKey = "habit-log:${log.id}",
                     category = ActivityCentreCategory.HABITS,
                     title = habit?.title ?: "Habit progress",
                     detail = "${log.amount} ${unit} · ${log.date}",
@@ -113,6 +119,7 @@ internal fun buildActivityCentreItems(
             add(
                 ActivityCentreItem(
                     id = "sleep:${session.id}",
+                    recordKey = "sleep:${session.id}",
                     category = ActivityCentreCategory.SLEEP,
                     title = if (session.kind == SleepKind.NIGHT_SLEEP) "Night sleep" else "Nap / rest",
                     detail = "${durationLabel(duration)} · ${SleepTracking.sessionDate(session)}",
@@ -128,6 +135,7 @@ internal fun buildActivityCentreItems(
             add(
                 ActivityCentreItem(
                     id = "timed:${session.id}",
+                    recordKey = "activity:${session.id}",
                     category = ActivityCentreCategory.TIMED_ACTIVITY,
                     title = habit?.title ?: session.type.ifBlank { "Timed activity" },
                     detail = buildString {
@@ -151,6 +159,7 @@ internal fun buildActivityCentreItems(
             add(
                 ActivityCentreItem(
                     id = "calories:${entry.id}",
+                    recordKey = "wellness:${entry.id}",
                     category = ActivityCentreCategory.CALORIES,
                     title = "Calories",
                     detail = "${"%.0f".format(Locale.US, entry.value)} ${entry.unit}" +
@@ -166,6 +175,7 @@ internal fun buildActivityCentreItems(
             add(
                 ActivityCentreItem(
                     id = "weight:${entry.id}",
+                    recordKey = "wellness:${entry.id}",
                     category = ActivityCentreCategory.BODY_WEIGHT,
                     title = "Body weight",
                     detail = "${"%.1f".format(Locale.US, entry.value)} ${entry.unit} · ${entry.date}" +
@@ -218,13 +228,19 @@ internal fun filterActivityCentreItems(
 @Composable
 fun ActivityCentreScreen(
     records: List<ActivityCentreItem>,
+    managedRecords: List<ManagedRecordItem>,
     onManageRecords: (ManagedRecordModule) -> Unit,
+    onBulkSetIncluded: (List<ManagedRecordItem>, Boolean) -> Unit,
+    onBulkDelete: (List<ManagedRecordItem>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var categoryName by rememberSaveable { mutableStateOf(ActivityCentreCategory.ALL.name) }
     var rangeName by rememberSaveable { mutableStateOf(ActivityCentreRange.ALL.name) }
     var inclusionName by rememberSaveable { mutableStateOf(ActivityCentreInclusionFilter.ALL.name) }
     var query by rememberSaveable { mutableStateOf("") }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showBulkDeleteConfirmation by rememberSaveable { mutableStateOf(false) }
     val category = ActivityCentreCategory.entries.firstOrNull { it.name == categoryName }
         ?: ActivityCentreCategory.ALL
     val range = ActivityCentreRange.entries.firstOrNull { it.name == rangeName }
@@ -240,9 +256,30 @@ fun ActivityCentreScreen(
             includedOnly = inclusionFilter.includedOnly
         )
     }
+    val managedByKey = remember(managedRecords) { managedRecords.associateBy { it.stableKey } }
+    // Only visible rows participate in bulk actions, so filtered-out records cannot be
+    // included accidentally even if the current selection was restored after rotation.
+    val selectedRecords = remember(visible, selectedKeys, managedByKey) {
+        visible.asSequence()
+            .filter { it.id in selectedKeys }
+            .mapNotNull { managedByKey[it.recordKey] }
+            .toList()
+    }
+    val selectionContainsActive = selectedRecords.any { it.active }
 
     Column(modifier = modifier) {
-        Text("Recent activity", style = MaterialTheme.typography.titleLarge)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Text("Recent activity", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            TextButton(
+                onClick = {
+                    selectionMode = !selectionMode
+                    selectedKeys = emptySet()
+                }
+            ) { Text(if (selectionMode) "Done" else "Select") }
+        }
         Text(
             "${visible.size} shown · ${records.size} loaded · newest first",
             style = MaterialTheme.typography.bodySmall,
@@ -256,7 +293,10 @@ fun ActivityCentreScreen(
             ActivityCentreCategory.entries.forEach { option ->
                 FilterChip(
                     selected = category == option,
-                    onClick = { categoryName = option.name },
+                    onClick = {
+                        categoryName = option.name
+                        selectedKeys = emptySet()
+                    },
                     label = { Text(option.label) }
                 )
             }
@@ -268,7 +308,10 @@ fun ActivityCentreScreen(
             ActivityCentreRange.entries.forEach { option ->
                 FilterChip(
                     selected = range == option,
-                    onClick = { rangeName = option.name },
+                    onClick = {
+                        rangeName = option.name
+                        selectedKeys = emptySet()
+                    },
                     label = { Text(option.label) }
                 )
             }
@@ -280,14 +323,60 @@ fun ActivityCentreScreen(
             ActivityCentreInclusionFilter.entries.forEach { option ->
                 FilterChip(
                     selected = inclusionFilter == option,
-                    onClick = { inclusionName = option.name },
+                    onClick = {
+                        inclusionName = option.name
+                        selectedKeys = emptySet()
+                    },
                     label = { Text(option.label) }
                 )
             }
         }
+        if (selectionMode && selectedRecords.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                shape = MaterialTheme.shapes.large
+            ) {
+                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${selectedRecords.size} selected", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(
+                            enabled = !selectionContainsActive,
+                            onClick = {
+                                onBulkSetIncluded(selectedRecords, true)
+                                selectedKeys = emptySet()
+                            }
+                        ) { Text("Include") }
+                        TextButton(
+                            enabled = !selectionContainsActive,
+                            onClick = {
+                                onBulkSetIncluded(selectedRecords, false)
+                                selectedKeys = emptySet()
+                            }
+                        ) { Text("Exclude") }
+                        TextButton(
+                            enabled = !selectionContainsActive,
+                            onClick = { showBulkDeleteConfirmation = true }
+                        ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { selectedKeys = emptySet() }) { Text("Clear") }
+                    }
+                    if (selectionContainsActive) {
+                        Text(
+                            "Finish active timers before changing their calculation state or deleting them.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
         OutlinedTextField(
             value = query,
-            onValueChange = { query = it },
+            onValueChange = {
+                query = it
+                selectedKeys = emptySet()
+            },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text("Search activity") }
@@ -307,8 +396,13 @@ fun ActivityCentreScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(visible, key = { it.id }) { item ->
+                    val selected = item.id in selectedKeys
                     val cardModifier = Modifier.fillMaxWidth().clickable {
-                        onManageRecords(item.category.managedModule)
+                        if (selectionMode) {
+                            selectedKeys = if (selected) selectedKeys - item.id else selectedKeys + item.id
+                        } else {
+                            onManageRecords(item.category.managedModule)
+                        }
                     }
                     Card(
                         modifier = cardModifier,
@@ -317,7 +411,18 @@ fun ActivityCentreScreen(
                         )
                     ) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                if (selectionMode) {
+                                    Checkbox(
+                                        checked = selected,
+                                        onCheckedChange = { checked ->
+                                            selectedKeys = if (checked) selectedKeys + item.id else selectedKeys - item.id
+                                        }
+                                    )
+                                }
                                 Text(
                                     item.title,
                                     modifier = Modifier.weight(1f),
@@ -342,6 +447,28 @@ fun ActivityCentreScreen(
                     }
                 }
             }
+        }
+        if (showBulkDeleteConfirmation) {
+            AlertDialog(
+                onDismissRequest = { showBulkDeleteConfirmation = false },
+                title = { Text("Delete selected records permanently?") },
+                text = {
+                    Text("This permanently deletes ${selectedRecords.size} selected records. This action cannot be undone.")
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = selectedRecords.isNotEmpty() && !selectionContainsActive,
+                        onClick = {
+                            onBulkDelete(selectedRecords)
+                            selectedKeys = emptySet()
+                            showBulkDeleteConfirmation = false
+                        }
+                    ) { Text("Delete permanently", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBulkDeleteConfirmation = false }) { Text("Cancel") }
+                }
+            )
         }
     }
 }

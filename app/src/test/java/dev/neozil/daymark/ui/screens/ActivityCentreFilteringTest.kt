@@ -172,6 +172,7 @@ class ActivityCentreFilteringTest {
         assertEquals("Active", built.first { it.id == "sleep:20" }.state)
         assertEquals("Active", built.first { it.id == "timed:session-30" }.state)
         assertEquals("Reading", built.first { it.id == "habit-log:10" }.title)
+        assertEquals("activity:session-30", built.first { it.id == "timed:session-30" }.recordKey)
         assertFalse(built.any { it.id == "habit-log:11" })
     }
 
