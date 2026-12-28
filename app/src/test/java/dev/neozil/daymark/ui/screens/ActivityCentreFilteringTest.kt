@@ -1,7 +1,9 @@
 package dev.neozil.daymark.ui.screens
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
+import dev.neozil.daymark.data.room.ManagedRecordModule
 
 class ActivityCentreFilteringTest {
     @Test
@@ -44,6 +46,37 @@ class ActivityCentreFilteringTest {
     }
 
     @Test
+    fun includeExcludeFilterOnlyReturnsTheRequestedCalculationState() {
+        val records = listOf(
+            item("included", ActivityCentreCategory.HABITS, "Reading", "20 pages"),
+            item("excluded", ActivityCentreCategory.HABITS, "Reading", "5 pages", included = false)
+        )
+
+        assertEquals(
+            listOf("included"),
+            filterActivityCentreItems(
+                records, ActivityCentreCategory.ALL, "", includedOnly = true
+            ).map { it.id }
+        )
+        assertEquals(
+            listOf("excluded"),
+            filterActivityCentreItems(
+                records, ActivityCentreCategory.ALL, "", includedOnly = false
+            ).map { it.id }
+        )
+    }
+
+    @Test
+    fun activityCategoriesOpenTheMatchingRecordManagerModule() {
+        assertEquals(ManagedRecordModule.ALL, ActivityCentreCategory.ALL.managedModule)
+        assertEquals(ManagedRecordModule.HABIT_PROGRESS, ActivityCentreCategory.HABITS.managedModule)
+        assertEquals(ManagedRecordModule.SLEEP_REST, ActivityCentreCategory.SLEEP.managedModule)
+        assertEquals(ManagedRecordModule.TIMED_ACTIVITY, ActivityCentreCategory.TIMED_ACTIVITY.managedModule)
+        assertEquals(ManagedRecordModule.CALORIES, ActivityCentreCategory.CALORIES.managedModule)
+        assertEquals(ManagedRecordModule.BODY_WEIGHT, ActivityCentreCategory.BODY_WEIGHT.managedModule)
+    }
+
+    @Test
     fun searchMatchesDetailsAndKeepsNewestFirstOrdering() {
         val records = listOf(
             item("older", ActivityCentreCategory.HABITS, "Reading", "20 pages", 100L),
@@ -79,6 +112,14 @@ class ActivityCentreFilteringTest {
                     date = "2023-11-14",
                     amount = 12,
                     loggedAt = now - 10_000L
+                ),
+                dev.neozil.daymark.core.HabitLog(
+                    id = 11L,
+                    habitId = habit.id,
+                    date = "2023-11-14",
+                    amount = 90,
+                    loggedAt = now - 5_000L,
+                    sourceSessionId = "session-30"
                 )
             ),
             sleepSessions = listOf(
@@ -131,6 +172,7 @@ class ActivityCentreFilteringTest {
         assertEquals("Active", built.first { it.id == "sleep:20" }.state)
         assertEquals("Active", built.first { it.id == "timed:session-30" }.state)
         assertEquals("Reading", built.first { it.id == "habit-log:10" }.title)
+        assertFalse(built.any { it.id == "habit-log:11" })
     }
 
     private fun item(
@@ -138,13 +180,15 @@ class ActivityCentreFilteringTest {
         category: ActivityCentreCategory,
         title: String,
         detail: String,
-        timestamp: Long = 100L
+        timestamp: Long = 100L,
+        included: Boolean = true
     ) = ActivityCentreItem(
         id = id,
         category = category,
         title = title,
         detail = detail,
         timestamp = timestamp,
-        state = "Saved"
+        state = "Saved",
+        included = included
     )
 }

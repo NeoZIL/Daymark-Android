@@ -34,18 +34,31 @@ import dev.neozil.daymark.core.SleepTracking
 import dev.neozil.daymark.data.ActivitySession
 import dev.neozil.daymark.data.WellnessEntry
 import dev.neozil.daymark.data.WellnessMetric
+import dev.neozil.daymark.data.room.ManagedRecordModule
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-enum class ActivityCentreCategory(val label: String) {
-    ALL("All"),
-    HABITS("Habits"),
-    SLEEP("Sleep"),
-    TIMED_ACTIVITY("Timed"),
-    CALORIES("Calories"),
-    BODY_WEIGHT("Weight")
+enum class ActivityCentreCategory(
+    val label: String,
+    val managedModule: ManagedRecordModule
+) {
+    ALL("All", ManagedRecordModule.ALL),
+    HABITS("Habits", ManagedRecordModule.HABIT_PROGRESS),
+    SLEEP("Sleep", ManagedRecordModule.SLEEP_REST),
+    TIMED_ACTIVITY("Timed", ManagedRecordModule.TIMED_ACTIVITY),
+    CALORIES("Calories", ManagedRecordModule.CALORIES),
+    BODY_WEIGHT("Weight", ManagedRecordModule.BODY_WEIGHT)
+}
+
+internal enum class ActivityCentreInclusionFilter(
+    val label: String,
+    val includedOnly: Boolean?
+) {
+    ALL("All records", null),
+    INCLUDED("Included", true),
+    EXCLUDED("Excluded", false)
 }
 
 data class ActivityCentreItem(
@@ -55,6 +68,7 @@ data class ActivityCentreItem(
     val detail: String,
     val timestamp: Long,
     val state: String,
+    val included: Boolean = true,
     val habit: HabitRecord? = null
 )
 
@@ -76,7 +90,9 @@ internal fun buildActivityCentreItems(
 ): List<ActivityCentreItem> {
     val habitsById = habits.associateBy { it.id }
     return buildList {
-        habitLogs.forEach { log ->
+        // Timed-session progress is a projection of the session, not a second activity.
+        // Keep ordinary habit logs in the global feed and show the timed session once.
+        habitLogs.filter { it.sourceSessionId == null }.forEach { log ->
             val habit = habitsById[log.habitId]
             val unit = habit?.unit?.takeIf { it.isNotBlank() } ?: "progress"
             add(
@@ -87,6 +103,7 @@ internal fun buildActivityCentreItems(
                     detail = "${log.amount} ${unit} · ${log.date}",
                     timestamp = log.loggedAt,
                     state = if (habit?.archived == true) "Archived" else "Saved",
+                    included = log.included,
                     habit = habit
                 )
             )
@@ -100,7 +117,8 @@ internal fun buildActivityCentreItems(
                     title = if (session.kind == SleepKind.NIGHT_SLEEP) "Night sleep" else "Nap / rest",
                     detail = "${durationLabel(duration)} · ${SleepTracking.sessionDate(session)}",
                     timestamp = session.startAt,
-                    state = if (session.endAt == null) "Active" else "Completed"
+                    state = if (session.endAt == null) "Active" else "Completed",
+                    included = session.included
                 )
             )
         }
@@ -123,6 +141,7 @@ internal fun buildActivityCentreItems(
                     },
                     timestamp = session.startAt,
                     state = if (session.endAt == null) "Active" else "Completed",
+                    included = session.included,
                     habit = habit
                 )
             )
@@ -137,7 +156,8 @@ internal fun buildActivityCentreItems(
                     detail = "${"%.0f".format(Locale.US, entry.value)} ${entry.unit}" +
                         if (note == null) "" else " · $note",
                     timestamp = entry.loggedAt,
-                    state = "Saved"
+                    state = "Saved",
+                    included = entry.included
                 )
             )
         }
@@ -151,7 +171,8 @@ internal fun buildActivityCentreItems(
                     detail = "${"%.1f".format(Locale.US, entry.value)} ${entry.unit} · ${entry.date}" +
                         if (note == null) "" else " · $note",
                     timestamp = entry.loggedAt,
-                    state = "Saved"
+                    state = "Saved",
+                    included = entry.included
                 )
             )
         }
@@ -171,13 +192,15 @@ internal fun filterActivityCentreItems(
     category: ActivityCentreCategory,
     query: String,
     rangeDays: Int? = null,
-    now: Long = System.currentTimeMillis()
+    now: Long = System.currentTimeMillis(),
+    includedOnly: Boolean? = null
 ): List<ActivityCentreItem> {
     require(rangeDays == null || rangeDays > 0) { "The activity range must be positive." }
     val normalized = query.trim().lowercase()
     val earliestTimestamp = rangeDays?.let { now - it.toLong() * 24L * 60L * 60L * 1000L }
     return records.asSequence()
         .filter { category == ActivityCentreCategory.ALL || it.category == category }
+        .filter { includedOnly == null || it.included == includedOnly }
         .filter {
             it.timestamp <= now &&
                 (earliestTimestamp == null || it.timestamp >= earliestTimestamp)
@@ -195,18 +218,27 @@ internal fun filterActivityCentreItems(
 @Composable
 fun ActivityCentreScreen(
     records: List<ActivityCentreItem>,
-    onOpenHabit: (HabitRecord) -> Unit,
+    onManageRecords: (ManagedRecordModule) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var categoryName by rememberSaveable { mutableStateOf(ActivityCentreCategory.ALL.name) }
     var rangeName by rememberSaveable { mutableStateOf(ActivityCentreRange.ALL.name) }
+    var inclusionName by rememberSaveable { mutableStateOf(ActivityCentreInclusionFilter.ALL.name) }
     var query by rememberSaveable { mutableStateOf("") }
     val category = ActivityCentreCategory.entries.firstOrNull { it.name == categoryName }
         ?: ActivityCentreCategory.ALL
     val range = ActivityCentreRange.entries.firstOrNull { it.name == rangeName }
         ?: ActivityCentreRange.ALL
-    val visible = remember(records, category, range, query) {
-        filterActivityCentreItems(records, category, query, range.days)
+    val inclusionFilter = ActivityCentreInclusionFilter.entries.firstOrNull { it.name == inclusionName }
+        ?: ActivityCentreInclusionFilter.ALL
+    val visible = remember(records, category, range, inclusionFilter, query) {
+        filterActivityCentreItems(
+            records = records,
+            category = category,
+            query = query,
+            rangeDays = range.days,
+            includedOnly = inclusionFilter.includedOnly
+        )
     }
 
     Column(modifier = modifier) {
@@ -241,6 +273,18 @@ fun ActivityCentreScreen(
                 )
             }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ActivityCentreInclusionFilter.entries.forEach { option ->
+                FilterChip(
+                    selected = inclusionFilter == option,
+                    onClick = { inclusionName = option.name },
+                    label = { Text(option.label) }
+                )
+            }
+        }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -263,10 +307,8 @@ fun ActivityCentreScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(visible, key = { it.id }) { item ->
-                    val cardModifier = if (item.habit != null) {
-                        Modifier.fillMaxWidth().clickable { onOpenHabit(item.habit) }
-                    } else {
-                        Modifier.fillMaxWidth()
+                    val cardModifier = Modifier.fillMaxWidth().clickable {
+                        onManageRecords(item.category.managedModule)
                     }
                     Card(
                         modifier = cardModifier,
@@ -282,7 +324,7 @@ fun ActivityCentreScreen(
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    item.state,
+                                    if (!item.included) "Excluded" else item.state,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (item.state == "Active") MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurfaceVariant

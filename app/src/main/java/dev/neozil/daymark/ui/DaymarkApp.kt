@@ -365,10 +365,14 @@ private fun DaymarkApp(
             store.getHistory(today.minusYears(10).toString(), today.toString())
         }
         activityCentreHabitLogs = withContext(Dispatchers.IO) {
-            store.getLogsForRange(today.minusYears(10).toString(), todayKey)
+            store.getLogsForRange("0001-01-01", "9999-12-31", limit = Int.MAX_VALUE)
         }
-        activityCentreSleepSessions = withContext(Dispatchers.IO) { sleepStore.getSessions(limit = 2000) }
-        activityCentreActivitySessions = withContext(Dispatchers.IO) { activitySessionStore.getSessions(limit = 2000) }
+        activityCentreSleepSessions = withContext(Dispatchers.IO) {
+            sleepStore.getSessions(limit = Int.MAX_VALUE)
+        }
+        activityCentreActivitySessions = withContext(Dispatchers.IO) {
+            activitySessionStore.getSessions(limit = Int.MAX_VALUE)
+        }
         activityCentreCalories = withContext(Dispatchers.IO) { wellnessStore.getEntries(WellnessMetric.CALORIE_INTAKE) }
         activityCentreWeights = withContext(Dispatchers.IO) { wellnessStore.getEntries(WellnessMetric.BODY_WEIGHT) }
         sleepSessions = withContext(Dispatchers.IO) { sleepStore.getSessions().filter { it.included } }

@@ -153,6 +153,7 @@ import dev.neozil.daymark.core.DailyGoalProgress
 import dev.neozil.daymark.core.HabitKind
 import dev.neozil.daymark.core.HabitProgress
 import dev.neozil.daymark.core.HabitRecord
+import dev.neozil.daymark.data.room.ManagedRecordModule
 import dev.neozil.daymark.core.MeasurementFrequency
 import dev.neozil.daymark.core.SleepKind
 import dev.neozil.daymark.core.SleepSession
@@ -322,6 +323,7 @@ fun CalendarScreen(
 ) {
     var showActivityCentre by rememberSaveable { mutableStateOf(false) }
     var showRecordManager by rememberSaveable { mutableStateOf(false) }
+    var recordManagerModuleName by rememberSaveable { mutableStateOf(ManagedRecordModule.ALL.name) }
     var month by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     val summaries = remember(history) { history.associateBy { it.date } }
@@ -352,7 +354,11 @@ fun CalendarScreen(
             )
             FilterChip(
                 selected = showRecordManager,
-                onClick = { showRecordManager = true; showActivityCentre = false },
+                onClick = {
+                    recordManagerModuleName = ManagedRecordModule.ALL.name
+                    showRecordManager = true
+                    showActivityCentre = false
+                },
                 label = { Text("Manage records") }
             )
         }
@@ -360,7 +366,11 @@ fun CalendarScreen(
         if (showActivityCentre) {
             ActivityCentreScreen(
                 records = activityRecords,
-                onOpenHabit = onOpenHabit,
+                onManageRecords = { module ->
+                    recordManagerModuleName = module.name
+                    showActivityCentre = false
+                    showRecordManager = true
+                },
                 modifier = Modifier.weight(1f)
             )
         } else if (showRecordManager) {
@@ -368,6 +378,9 @@ fun CalendarScreen(
                 title = "Manage records",
                 subtitle = "Changes apply to your saved records in Daymark.",
                 records = managedRecords,
+                initialModule = ManagedRecordModule.entries.firstOrNull {
+                    it.name == recordManagerModuleName
+                } ?: ManagedRecordModule.ALL,
                 onSetIncluded = onSetRecordIncluded,
                 onEdit = onEditRecord,
                 onDelete = onDeleteRecord,

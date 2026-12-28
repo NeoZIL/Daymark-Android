@@ -276,6 +276,7 @@ fun RecordManagerScreen(
     title: String,
     subtitle: String,
     records: List<ManagedRecordItem>,
+    initialModule: ManagedRecordModule = ManagedRecordModule.ALL,
     onSetIncluded: (ManagedRecordItem, Boolean) -> Unit,
     onEdit: (ManagedRecordItem, ManagedRecordEdit) -> Unit,
     onDelete: (ManagedRecordItem) -> Unit,
@@ -284,7 +285,7 @@ fun RecordManagerScreen(
     modifier: Modifier = Modifier
 ) {
     var search by rememberSaveable { mutableStateOf("") }
-    var moduleKey by rememberSaveable { mutableStateOf(ManagedRecordModule.ALL.name) }
+    var moduleKey by rememberSaveable(initialModule) { mutableStateOf(initialModule.name) }
     var filterKey by rememberSaveable { mutableStateOf(RecordVisibilityFilter.ALL.key) }
     var fromDateText by rememberSaveable { mutableStateOf("") }
     var toDateText by rememberSaveable { mutableStateOf("") }
