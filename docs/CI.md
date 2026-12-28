@@ -5,12 +5,13 @@ The workflow is defined in [`.github/workflows/android-ci.yml`](../.github/workf
 ## Toolchain
 
 - JDK 17
+- Node 24-compatible GitHub Actions: `android-actions/setup-android@v4.0.4`, `actions/upload-artifact@v7.0.2`
 - Android SDK platform `android-37.2`
 - Android Build Tools `36.0.0`
-- Gradle `9.3.1` provisioned directly by GitHub Actions
+- Gradle `9.9.4` provisioned directly by GitHub Actions
 - Compile SDK 37; target SDK 36; minimum SDK 26
 
-The repository currently has no Gradle Wrapper JAR, so CI invokes the provisioned `gradle` command directly.
+The repository currently has no Gradle Wrapper JAR, so CI invokes the provisioned `gradle` command directly. The workflow uses the latest supported Gradle 9.9.4 with AGP 9.1.1 (minimum Gradle 9.3.1).
 
 ## Fast validation on every push and pull request
 

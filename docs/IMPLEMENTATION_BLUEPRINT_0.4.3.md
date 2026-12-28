@@ -741,6 +741,15 @@ If a test cannot be executed, say so and leave the item unverified. Never infer 
 
 ## 8. CI and build discipline
 
+### CI toolchain maintenance — 28 December 2026
+
+- Updated Gradle from 9.3.1 to 9.9.4, the current supported Gradle release. AGP 9.1.1 requires Gradle 9.3.1 or newer.
+- Updated `android-actions/setup-android` from v3 to v4.0.4 (Node 24 runtime).
+- Updated `actions/upload-artifact` from v4 to v7.0.2 (Node 24 runtime).
+- Retained JDK 17, AGP 9.1.1, sequential Gradle/KSP invocations and the existing debug/release/emulator job gates.
+- These are CI toolchain changes only; no application source or database behaviour is changed.
+- Revalidate unit tests, debug assembly, Android-test compilation and release signing on the updated toolchain before treating it as verified.
+
 - Keep separate Gradle invocations for Room/KSP-sensitive variant tasks.
 - Run unit tests, debug assembly and Android UI-test source compilation on every push and pull request.
 - Release assembly/signing runs after fast validation when manually dispatched with `build_release` or when a push to the dedicated work branch includes `[build-release]` in its commit message. Connected emulator tests remain manual-dispatch-only via `run_instrumentation`.
