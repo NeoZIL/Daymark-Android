@@ -734,7 +734,7 @@ If a test cannot be executed, say so and leave the item unverified. Never infer 
 | Sleep Settings exact two-field removal | Implemented | Only the bedtime and wake-up editable inputs were removed; saved values/preferences and other sleep controls remain. Screenshot comparison/device review is pending. |
 | Actual-device backup and restore rehearsal | Blocked | Requires the installed app's real data, an externally stored archive, archive re-open/verification, disposable restore and exact row/ID/total parity checks. |
 | 0.4.3 phase progression | In progress | Core live-store and History features have been implemented. Room cutover, remaining activity/change trail and physical-device gates remain open. |
-| Latest integrated CI verification | Pending | Fast CI passed on 3283595 (unit tests, debug assembly and Android-test source compilation). The subsequent Activity Centre bulk-selection change at 47d70d7 still requires the integrated final CI run. |
+| Latest integrated CI verification | Verified (fast CI only) | GitHub Actions run #499 on commit 06584d3 passed unit tests, debug APK assembly and Android UI-test Kotlin compilation; the debug artifact uploaded successfully (5,002,257 bytes). Emulator runtime tests and signed-release build were skipped by the normal push conditions; no device-level UI result is inferred. |
 | Final 0.4.3 release/device verification | In progress | A passing signed candidate build is not a substitute for the remaining emulator/device, data-parity and backup gates. |
 
 ---
