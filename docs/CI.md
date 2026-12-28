@@ -45,4 +45,4 @@ A passing fast-validation run proves unit tests and the listed compilation tasks
 
 ## Downloading a build
 
-Open the repository's **Actions** tab, select the successful **Android CI** run for the commit, and download its `daymark-debug-<commit>` artifact. For a signed release, select a run where the manual **Build release** input was enabled and download `daymark-release-signed-<commit>`.
+Open the repository's **Actions** tab, select the successful **Android CI** run for the commit, and download its `daymark-debug-<commit>` artifact. For a signed release, select a run where the manual **Build release** input was enabled or the guarded 0.4.3 push trigger ran, then download `daymark-release-signed-<commit>`.
