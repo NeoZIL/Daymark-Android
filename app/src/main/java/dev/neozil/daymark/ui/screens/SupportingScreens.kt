@@ -334,35 +334,42 @@ fun CalendarScreen(
         Text("Your history", style = MaterialTheme.typography.headlineLarge)
         Text(
             when {
-                showRecordManager -> "Review and manage all your saved tracking records"
-                showActivityCentre -> "Your activity across modules"
-                else -> "Every logged step, saved by date"
+                showRecordManager -> "Browse and manage saved records"
+                showActivityCentre -> "All your activity, in one place"
+                else -> "Your tracking history, by date"
             },
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(DaymarkSpacing.section))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(if (showRecordManager) 8.dp else DaymarkSpacing.section))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             FilterChip(
+                modifier = Modifier.weight(1f),
                 selected = !showActivityCentre && !showRecordManager,
                 onClick = { showActivityCentre = false; showRecordManager = false },
-                label = { Text("Calendar") }
+                label = { Text("Calendar", maxLines = 1) }
             )
             FilterChip(
+                modifier = Modifier.weight(1f),
                 selected = showActivityCentre,
                 onClick = { showActivityCentre = true; showRecordManager = false },
-                label = { Text("Activity Centre") }
+                label = { Text("Activity", maxLines = 1) }
             )
             FilterChip(
+                modifier = Modifier.weight(1f),
                 selected = showRecordManager,
                 onClick = {
                     recordManagerModuleName = ManagedRecordModule.ALL.name
                     showRecordManager = true
                     showActivityCentre = false
                 },
-                label = { Text("Manage records") }
+                label = { Text("Records", maxLines = 1) }
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         if (showActivityCentre) {
             ActivityCentreScreen(
                 records = activityRecords,
@@ -379,7 +386,7 @@ fun CalendarScreen(
         } else if (showRecordManager) {
             RecordManagerScreen(
                 title = "Manage records",
-                subtitle = "Changes apply to your saved records in Daymark.",
+                subtitle = "",
                 records = managedRecords,
                 initialModule = ManagedRecordModule.entries.firstOrNull {
                     it.name == recordManagerModuleName

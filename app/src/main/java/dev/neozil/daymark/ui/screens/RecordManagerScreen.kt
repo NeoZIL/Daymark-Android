@@ -1,4 +1,9 @@
 package dev.neozil.daymark.ui.screens
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.platform.testTag
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -271,6 +276,11 @@ private fun RecordEditDialog(
  * Include and Exclude controls remain visible together. Active timers cannot be
  * excluded, edited or permanently deleted.
  */
+/**
+ * Shared presentation for module record lists and the History Activity Centre.
+ * A single LazyColumn owns both the filters and the records, so controls scroll
+ * away naturally instead of squeezing the actual record list into a short viewport.
+ */
 @Composable
 fun RecordManagerScreen(
     title: String,
@@ -289,6 +299,8 @@ fun RecordManagerScreen(
     var filterKey by rememberSaveable { mutableStateOf(RecordVisibilityFilter.ALL.key) }
     var fromDateText by rememberSaveable { mutableStateOf("") }
     var toDateText by rememberSaveable { mutableStateOf("") }
+    var showDateRange by rememberSaveable { mutableStateOf(false) }
+    var moduleMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var newestFirst by rememberSaveable { mutableStateOf(true) }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var deleteCandidate by remember { mutableStateOf<ManagedRecordItem?>(null) }
@@ -297,6 +309,7 @@ fun RecordManagerScreen(
     var expandedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showBulkDeleteConfirmation by remember { mutableStateOf(false) }
     var dismissedDuplicateKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+
     val module = ManagedRecordModule.entries.firstOrNull { it.name == moduleKey }
         ?: ManagedRecordModule.ALL
     val moduleRecords = remember(records, module) {
@@ -314,7 +327,6 @@ fun RecordManagerScreen(
     }
     val dateRange = (parsedDateRange as? RecordDateRangeInput.Valid)?.range
     val dateRangeError = (parsedDateRange as? RecordDateRangeInput.Invalid)?.message
-    val recordSummary = remember(moduleRecords) { summarizeManagedRecords(moduleRecords) }
 
     val visibleRecords = remember(moduleRecords, search, filter, newestFirst, dateRange) {
         filterManagedRecords(
@@ -325,312 +337,412 @@ fun RecordManagerScreen(
             newestFirst = newestFirst
         )
     }
-    // Selection is scoped to the currently visible result set; changing a search or filter
-    // cannot leave hidden records inside a later bulk action.
+    val visibleSummary = remember(visibleRecords) {
+        summarizeManagedRecords(visibleRecords)
+    }
+    // Selection always follows the visible result set, so hidden rows can never be
+    // included in a later bulk action after a filter or search change.
     val selectedRecords = remember(visibleRecords, selectedKeys) {
         visibleRecords.filter { it.stableKey in selectedKeys }
     }
     val selectionContainsActive = selectedRecords.any { it.active }
-    val recordsGroupedByDate = remember(visibleRecords) { visibleRecords.groupBy { it.date } }
+    val recordsGroupedByDate = remember(visibleRecords) {
+        visibleRecords.groupBy { it.date }
+    }
+    val hasDateFilter = fromDateText.isNotBlank() || toDateText.isNotBlank()
 
-    Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = 18.dp),
+    LazyColumn(
+        modifier = modifier.fillMaxSize().testTag("record-manager-scroll"),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
-            TextButton(
-                onClick = {
-                    selectionMode = !selectionMode
-                    selectedKeys = emptySet()
-                }
-            ) { Text(if (selectionMode) "Done" else "Select") }
-        }
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            ManagedRecordModule.entries.forEach { option ->
-                FilterChip(
-                    selected = module == option,
-                    onClick = {
-                        moduleKey = option.name
-                        selectedKeys = emptySet()
-                    },
-                    label = { Text(option.label) }
-                )
-            }
-        }
-        OutlinedTextField(
-            value = search,
-            onValueChange = {
-                search = it
-                selectedKeys = emptySet()
-            },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("Search records") }
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            RecordVisibilityFilter.entries.forEach { option ->
-                FilterChip(
-                    selected = filter == option,
-                    onClick = {
-                        filterKey = option.key
-                        selectedKeys = emptySet()
-                    },
-                    label = { Text(option.label) }
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = {
-                newestFirst = !newestFirst
-                selectedKeys = emptySet()
-            }) {
-                Text(if (newestFirst) "Newest" else "Oldest")
-            }
-        }
-        Text(
-            "${recordSummary.total} records · ${recordSummary.included} included · ${recordSummary.excluded} excluded",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = fromDateText,
-                    onValueChange = {
-                        fromDateText = it.filter { character -> character.isDigit() || character == '-' }.take(10)
-                        selectedKeys = emptySet()
-                    },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    label = { Text("From date") }
-                )
-                OutlinedTextField(
-                    value = toDateText,
-                    onValueChange = {
-                        toDateText = it.filter { character -> character.isDigit() || character == '-' }.take(10)
-                        selectedKeys = emptySet()
-                    },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    label = { Text("To date") }
-                )
-            }
-            if (fromDateText.isNotBlank() || toDateText.isNotBlank()) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = {
-                        fromDateText = ""
-                        toDateText = ""
-                        selectedKeys = emptySet()
-                    }) { Text("Clear date filter") }
-                }
-            }
-        }
-        dateRangeError?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-        Text(
-            "Showing ${visibleRecords.size} records",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        duplicateSuggestions.take(3).forEach { suggestion ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                shape = MaterialTheme.shapes.medium
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(11.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+        item(key = "record-manager-heading") {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(suggestion.title, style = MaterialTheme.typography.titleSmall)
                     Text(
-                        suggestion.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        title,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineMedium
                     )
                     TextButton(
                         onClick = {
-                            // "Keep both" dismisses only this hint; it never changes either record.
-                            dismissedDuplicateKeys = dismissedDuplicateKeys + suggestion.stableKey
+                            selectionMode = !selectionMode
+                            selectedKeys = emptySet()
                         }
-                    ) { Text("Keep both") }
+                    ) { Text(if (selectionMode) "Done" else "Select") }
+                }
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        item(key = "record-manager-module-date") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box {
+                    TextButton(onClick = { moduleMenuExpanded = true }) {
+                        Text(if (module == ManagedRecordModule.ALL) "All modules  ▾" else "${module.label}  ▾")
+                    }
+                    DropdownMenu(
+                        expanded = moduleMenuExpanded,
+                        onDismissRequest = { moduleMenuExpanded = false }
+                    ) {
+                        ManagedRecordModule.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.label) },
+                                onClick = {
+                                    moduleKey = option.name
+                                    selectedKeys = emptySet()
+                                    moduleMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { showDateRange = !showDateRange }) {
+                    Text(
+                        when {
+                            hasDateFilter -> "Date range •"
+                            showDateRange -> "Hide dates"
+                            else -> "Date range"
+                        }
+                    )
+                }
+            }
+        }
+
+        item(key = "record-manager-search") {
+            OutlinedTextField(
+                value = search,
+                onValueChange = {
+                    search = it
+                    selectedKeys = emptySet()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Search records") }
+            )
+        }
+
+        item(key = "record-manager-filters") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RecordVisibilityFilter.entries.forEach { option ->
+                    FilterChip(
+                        selected = filter == option,
+                        onClick = {
+                            filterKey = option.key
+                            selectedKeys = emptySet()
+                        },
+                        label = { Text(option.label, maxLines = 1) }
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = {
+                        newestFirst = !newestFirst
+                        selectedKeys = emptySet()
+                    }
+                ) {
+                    Text(if (newestFirst) "Newest" else "Oldest", maxLines = 1)
+                }
+            }
+        }
+
+        item(key = "record-manager-count") {
+            Text(
+                "${visibleRecords.size} records · ${visibleSummary.included} included · ${visibleSummary.excluded} excluded",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (showDateRange || hasDateFilter) {
+            item(key = "record-manager-date-range") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = fromDateText,
+                            onValueChange = {
+                                fromDateText = it.filter { character ->
+                                    character.isDigit() || character == '-'
+                                }.take(10)
+                                selectedKeys = emptySet()
+                            },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text("From date") },
+                            placeholder = { Text("YYYY-MM-DD") }
+                        )
+                        OutlinedTextField(
+                            value = toDateText,
+                            onValueChange = {
+                                toDateText = it.filter { character ->
+                                    character.isDigit() || character == '-'
+                                }.take(10)
+                                selectedKeys = emptySet()
+                            },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text("To date") },
+                            placeholder = { Text("YYYY-MM-DD") }
+                        )
+                    }
+                    if (hasDateFilter) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = {
+                                fromDateText = ""
+                                toDateText = ""
+                                selectedKeys = emptySet()
+                                showDateRange = false
+                            }) { Text("Clear date filter") }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (dateRangeError != null) {
+            item(key = "record-manager-date-error") {
+                Text(
+                    dateRangeError,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+
+        duplicateSuggestions.take(3).forEach { suggestion ->
+            item(key = "duplicate:${suggestion.stableKey}") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    ),
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(11.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("Possible duplicate", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(suggestion.title, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            suggestion.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = {
+                                dismissedDuplicateKeys = dismissedDuplicateKeys + suggestion.stableKey
+                            }
+                        ) { Text("Keep both") }
+                    }
                 }
             }
         }
 
         if (selectionMode && selectedRecords.isNotEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                shape = MaterialTheme.shapes.large
-            ) {
-                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${selectedRecords.size} selected", style = MaterialTheme.typography.titleSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(
-                            enabled = !selectionContainsActive,
-                            onClick = {
-                                onBulkSetIncluded(selectedRecords, true)
-                                selectedKeys = emptySet()
-                            }
-                        ) { Text("Include") }
-                        TextButton(
-                            enabled = !selectionContainsActive,
-                            onClick = {
-                                onBulkSetIncluded(selectedRecords, false)
-                                selectedKeys = emptySet()
-                            }
-                        ) { Text("Exclude") }
-                        TextButton(
-                            enabled = !selectionContainsActive,
-                            onClick = { showBulkDeleteConfirmation = true }
-                        ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { selectedKeys = emptySet() }) { Text("Clear") }
-                    }
-                    if (selectionContainsActive) {
-                        Text(
-                            "Finish active timers before changing their calculation state or deleting them.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            item(key = "record-manager-selection-actions") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    ),
+                    shape = MaterialTheme.shapes.large
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("${selectedRecords.size} selected", style = MaterialTheme.typography.titleSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton(
+                                enabled = !selectionContainsActive,
+                                onClick = {
+                                    onBulkSetIncluded(selectedRecords, true)
+                                    selectedKeys = emptySet()
+                                }
+                            ) { Text("Include") }
+                            TextButton(
+                                enabled = !selectionContainsActive,
+                                onClick = {
+                                    onBulkSetIncluded(selectedRecords, false)
+                                    selectedKeys = emptySet()
+                                }
+                            ) { Text("Exclude") }
+                            TextButton(
+                                enabled = !selectionContainsActive,
+                                onClick = { showBulkDeleteConfirmation = true }
+                            ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { selectedKeys = emptySet() }) { Text("Clear") }
+                        }
+                        if (selectionContainsActive) {
+                            Text(
+                                "Finish active timers before changing or deleting them.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
         }
+
         if (visibleRecords.isEmpty()) {
-            Column(
-                Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text("No matching records", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Try another search or visibility filter.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            item(key = "record-manager-empty") {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("No matching records", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Try another search or filter.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                recordsGroupedByDate.forEach { (date, dateRecords) ->
-                    item(key = "date-group:$date") {
-                        Text(
-                            formatRecordDateGroup(date),
-                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 7.dp, bottom = 1.dp),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    items(dateRecords, key = { it.stableKey }) { record ->
-                        val expanded = record.stableKey in expandedKeys
-                        Card(
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                if (selectionMode) {
-                                    selectedKeys = if (record.stableKey in selectedKeys) {
-                                        selectedKeys - record.stableKey
-                                    } else {
-                                        selectedKeys + record.stableKey
-                                    }
+            recordsGroupedByDate.forEach { (date, dateRecords) ->
+                item(key = "date-group:${date}") {
+                    Text(
+                        formatRecordDateGroup(date),
+                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 7.dp, bottom = 1.dp),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                items(dateRecords, key = { it.stableKey }) { record ->
+                    val expanded = record.stableKey in expandedKeys
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            if (selectionMode) {
+                                selectedKeys = if (record.stableKey in selectedKeys) {
+                                    selectedKeys - record.stableKey
                                 } else {
-                                    expandedKeys = if (expanded) expandedKeys - record.stableKey
-                                        else expandedKeys + record.stableKey
+                                    selectedKeys + record.stableKey
                                 }
-                            },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                            shape = MaterialTheme.shapes.large
+                            } else {
+                                expandedKeys = if (expanded) expandedKeys - record.stableKey
+                                    else expandedKeys + record.stableKey
+                            }
+                        },
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        ),
+                        shape = MaterialTheme.shapes.large
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(13.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
-                            Column(
-                                Modifier.fillMaxWidth().padding(13.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (selectionMode) {
-                                        Checkbox(
-                                            checked = record.stableKey in selectedKeys,
-                                            onCheckedChange = { checked ->
-                                                selectedKeys = if (checked) selectedKeys + record.stableKey
-                                                    else selectedKeys - record.stableKey
-                                            }
-                                        )
-                                    }
-                                    Column(Modifier.weight(1f)) {
-                                        Text(record.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                                        Text(
-                                            record.module.label + " · " + record.date + " · " + formatRecordTime(record.sortTimestamp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (selectionMode) {
+                                    Checkbox(
+                                        checked = record.stableKey in selectedKeys,
+                                        onCheckedChange = { checked ->
+                                            selectedKeys = if (checked) selectedKeys + record.stableKey
+                                                else selectedKeys - record.stableKey
+                                        }
+                                    )
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(record.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                                     Text(
-                                        if (record.active) "Active" else if (record.included) "Included" else "Excluded",
+                                        record.module.label + " · " + record.date + " · " +
+                                            formatRecordTime(record.sortTimestamp),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (record.included) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (record.detail.isNotBlank()) {
+                                Text(
+                                    if (record.active) "Active" else if (record.included) "Included" else "Excluded",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (record.included) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            if (record.detail.isNotBlank()) {
+                                Text(
+                                    record.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = if (expanded) Int.MAX_VALUE else 1
+                                )
+                            }
+
+                            if (expanded) {
+                                if (record.active) {
                                     Text(
-                                        record.detail,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = if (expanded) Int.MAX_VALUE else 1
+                                        "Finish this session before changing or deleting it.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (expanded) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        FilterChip(
-                                            selected = record.included,
-                                            enabled = !record.active,
-                                            onClick = { if (!record.active && !record.included) onSetIncluded(record, true) },
-                                            label = { Text("Include") }
-                                        )
-                                        FilterChip(
-                                            selected = !record.included,
-                                            enabled = !record.active,
-                                            onClick = { if (!record.active && record.included) onSetIncluded(record, false) },
-                                            label = { Text("Exclude") }
-                                        )
-                                        Spacer(Modifier.weight(1f))
-                                        TextButton(
-                                            enabled = record.canEdit && !record.active && record.editData != null,
-                                            onClick = { editCandidate = record }
-                                        ) { Text("Edit") }
-                                        TextButton(
-                                            enabled = !record.active,
-                                            onClick = { deleteCandidate = record }
-                                        ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-                                    }
-                                } else if (!selectionMode) {
-                                    TextButton(onClick = {
-                                        expandedKeys = expandedKeys + record.stableKey
-                                    }) { Text("Manage record") }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    FilterChip(
+                                        modifier = Modifier.weight(1f),
+                                        selected = record.included,
+                                        enabled = !record.active,
+                                        onClick = {
+                                            if (!record.active && !record.included) onSetIncluded(record, true)
+                                        },
+                                        label = { Text("Include", maxLines = 1) }
+                                    )
+                                    FilterChip(
+                                        modifier = Modifier.weight(1f),
+                                        selected = !record.included,
+                                        enabled = !record.active,
+                                        onClick = {
+                                            if (!record.active && record.included) onSetIncluded(record, false)
+                                        },
+                                        label = { Text("Exclude", maxLines = 1) }
+                                    )
                                 }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    TextButton(
+                                        modifier = Modifier.weight(1f),
+                                        enabled = record.canEdit && !record.active && record.editData != null,
+                                        onClick = { editCandidate = record }
+                                    ) { Text("Edit", maxLines = 1) }
+                                    TextButton(
+                                        modifier = Modifier.weight(1f),
+                                        enabled = !record.active,
+                                        onClick = { deleteCandidate = record }
+                                    ) { Text("Delete", maxLines = 1, color = MaterialTheme.colorScheme.error) }
+                                }
+                            } else if (!selectionMode) {
+                                Text(
+                                    "Tap to view actions",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                     }
@@ -638,7 +750,6 @@ fun RecordManagerScreen(
             }
         }
     }
-
 
     editCandidate?.let { record ->
         RecordEditDialog(
@@ -696,3 +807,4 @@ fun RecordManagerScreen(
         )
     }
 }
+

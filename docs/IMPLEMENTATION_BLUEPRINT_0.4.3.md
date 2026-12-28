@@ -580,6 +580,14 @@ Checklist:
 - [x] Handle active timed sessions safely.
 - [ ] Show loading, empty, no-results and storage-error states.
 - [ ] Test on narrow screens and large font scale.
+- [ ] Keep the History/Record Manager controls and records in one scrollable surface; scrolling must not be limited to a small nested record viewport.
+- [ ] Apply page horizontal insets once at the History container; Record Manager must not add a second side margin.
+- [ ] Replace the clipped multi-chip module strip with one compact module selector.
+- [ ] Keep search, visibility filters and sort in a compact control group.
+- [ ] Hide custom date inputs behind an optional Date range control until requested.
+- [ ] Show the visible result count and Included / Excluded counts once, without duplicate count labels.
+- [ ] Keep expanded record actions wrap-safe: Include / Exclude together, Edit and Delete on a separate row.
+- [ ] Keep the History view switcher on one line at narrow phone widths.
 - [ ] Add TalkBack labels and touch-target checks.
 - [x] Verify that every mutation updates tiles, summaries, History and Insights.
 
@@ -713,7 +721,7 @@ If a test cannot be executed, say so and leave the item unverified. Never infer 
 | Restore UI and restore engine | Implemented | SAF selection, pre-restore snapshot, validation/preview, replace path and interrupted-restore recovery exist. Instrumentation tests cover restore and rollback; those tests have not been executed in the current fast-CI workflow. |
 | Timed-session persistence | Implemented | Active row and timestamps persist in ActivitySessionStore. Foreground elapsed-time refresh is lifecycle-aware. Process-death, force-stop and reboot behaviour still needs runtime verification. |
 | Timed-session completion handoff | Implemented | Live legacy path uses a durable pending marker and idempotent HabitStore projection keyed by session ID. This is retry-safe across two stores, not a cross-database atomic transaction. Reconciler instrumentation source compiles; runtime execution is pending. |
-| Universal Record Manager | Implemented | Typed Record Manager now uses a live legacy adapter over all four stores and is reachable from History. Activity Centre rows open the corresponding module filter. Direct tile/detail entry points remain incomplete. |
+| Universal Record Manager | Implemented; phone UX refinement in progress | Typed Record Manager now uses a live legacy adapter over all four stores and is reachable from History. The 28 Dec device screenshot exposed excessive nested insets, a control-heavy fixed header and a narrow record viewport; the scroll/filter/action layout is being simplified. Direct tile/detail entry points remain incomplete. |
 | Include / Exclude persistence and calculations | Implemented | Included state exists in all four live stores; habit totals/history use included rows, and sleep/activity/wellness display/calculation inputs filter excluded entries. Full regression coverage of every derived metric and streak edge case remains pending. |
 | Record editing | Implemented | Live adapter supports typed edits for habit progress, sleep sessions, timed activity sessions and wellness entries. Runtime validation remains pending. |
 | Permanent deletion | Implemented | Per-record deletion exists across types. Timed activity deletion uses a durable delete marker and exact linked-progress cleanup. Cross-store bulk deletion may partially succeed and reports failures. |
