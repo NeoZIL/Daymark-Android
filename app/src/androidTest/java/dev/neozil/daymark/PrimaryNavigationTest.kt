@@ -96,6 +96,25 @@ class PrimaryNavigationTest {
     }
 
     @Test
+    fun recordManagerUsesHistoryPageScrollSurface() {
+        composeRule.onNodeWithTag("destination-history").performClick()
+        assertSelectedPage("history")
+        composeRule.onNodeWithTag("history-tab-records").performClick()
+        composeRule.waitForIdle()
+
+        val pageBounds = composeRule.onNodeWithTag("selected-page-history")
+            .fetchSemanticsNode().boundsInRoot
+        val scrollBounds = composeRule.onNodeWithTag("record-manager-scroll")
+            .fetchSemanticsNode().boundsInRoot
+        val headerBounds = composeRule.onNodeWithTag("history-page-header")
+            .fetchSemanticsNode().boundsInRoot
+
+        assertTrue("Record Manager must use nearly the full History viewport", scrollBounds.height > pageBounds.height * 0.78f)
+        assertTrue("History header must be inside the Record Manager viewport", headerBounds.top >= scrollBounds.top)
+        assertTrue("History header must fit the Record Manager width", headerBounds.right <= scrollBounds.right)
+    }
+
+    @Test
     fun verticalScrollGestureDoesNotChangePrimaryDestination() {
         assertSelectedPage("today")
         composeRule.onNodeWithTag("primary-destination-pager")

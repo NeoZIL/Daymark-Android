@@ -710,6 +710,10 @@ For each implementation item, record:
 
 If a test cannot be executed, say so and leave the item unverified. Never infer a device result from a JVM test or successful APK assembly.
 
+### History full-page scrolling and density refinement — 29 December 2026
+
+The device screenshot showed the previous refinement still left the History heading and destination tabs outside the Record Manager list. The implementation now moves the History header and section switcher into the same LazyColumn as module selection, search, filters and records. The Record Manager uses a single 12dp horizontal inset while the existing bottom navigation remains fixed. This is a source-level change only until fresh CI and runtime/device verification pass.
+
 ### Current status ledger — reconciled 28 December 2026
 
 | Work item | Current status | Evidence / outstanding work |

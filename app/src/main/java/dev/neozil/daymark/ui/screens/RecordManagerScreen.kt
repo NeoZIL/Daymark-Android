@@ -284,7 +284,7 @@ private fun RecordEditDialog(
 @Composable
 fun RecordManagerScreen(
     title: String,
-    subtitle: String,
+    historyHeader: @Composable () -> Unit,
     records: List<ManagedRecordItem>,
     initialModule: ManagedRecordModule = ManagedRecordModule.ALL,
     onSetIncluded: (ManagedRecordItem, Boolean) -> Unit,
@@ -352,41 +352,56 @@ fun RecordManagerScreen(
     val hasDateFilter = fromDateText.isNotBlank() || toDateText.isNotBlank()
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().testTag("record-manager-scroll"),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
+        modifier = modifier.fillMaxSize()
+            .padding(horizontal = 12.dp)
+            .testTag("record-manager-scroll"),
+        contentPadding = PaddingValues(top = 0.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item(key = "history-page-header") {
+            Box(
+                modifier = Modifier.fillMaxWidth().testTag("history-page-header")
+            ) {
+                historyHeader()
+            }
+        }
+
         item(key = "record-manager-heading") {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    Text(title, style = MaterialTheme.typography.titleLarge)
                     Text(
-                        title,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.headlineMedium
-                    )
-                    TextButton(
-                        onClick = {
-                            selectionMode = !selectionMode
-                            selectedKeys = emptySet()
-                        }
-                    ) { Text(if (selectionMode) "Done" else "Select") }
-                }
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        "${visibleSummary.total} records · ${visibleSummary.included} included · ${visibleSummary.excluded} excluded",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
+                TextButton(onClick = {
+                    newestFirst = !newestFirst
+                    selectedKeys = emptySet()
+                }) {
+                    Text(if (newestFirst) "Newest" else "Oldest", maxLines = 1)
+                }
+                TextButton(
+                    onClick = {
+                        selectionMode = !selectionMode
+                        selectedKeys = emptySet()
+                    }
+                ) { Text(if (selectionMode) "Done" else "Select") }
             }
         }
 
         item(key = "record-manager-module-date") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box {
@@ -411,13 +426,7 @@ fun RecordManagerScreen(
                 }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { showDateRange = !showDateRange }) {
-                    Text(
-                        when {
-                            hasDateFilter -> "Date range •"
-                            showDateRange -> "Hide dates"
-                            else -> "Date range"
-                        }
-                    )
+                    Text(if (hasDateFilter) "Dates •" else "Dates", maxLines = 1)
                 }
             }
         }
@@ -438,11 +447,12 @@ fun RecordManagerScreen(
         item(key = "record-manager-filters") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RecordVisibilityFilter.entries.forEach { option ->
                     FilterChip(
+                        modifier = Modifier.weight(1f),
                         selected = filter == option,
                         onClick = {
                             filterKey = option.key
@@ -451,24 +461,7 @@ fun RecordManagerScreen(
                         label = { Text(option.label, maxLines = 1) }
                     )
                 }
-                Spacer(Modifier.weight(1f))
-                TextButton(
-                    onClick = {
-                        newestFirst = !newestFirst
-                        selectedKeys = emptySet()
-                    }
-                ) {
-                    Text(if (newestFirst) "Newest" else "Oldest", maxLines = 1)
-                }
             }
-        }
-
-        item(key = "record-manager-count") {
-            Text(
-                "${visibleRecords.size} records · ${visibleSummary.included} included · ${visibleSummary.excluded} excluded",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
 
         if (showDateRange || hasDateFilter) {

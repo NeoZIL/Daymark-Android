@@ -139,6 +139,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
@@ -329,19 +330,70 @@ fun CalendarScreen(
     val summaries = remember(history) { history.associateBy { it.date } }
     val selectedSummary = summaries[selectedDate.toString()]
 
+    if (showRecordManager) {
+        RecordManagerScreen(
+            title = "Records",
+            historyHeader = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Spacer(Modifier.height(DaymarkSpacing.pageTop))
+                    Text("Your history", style = MaterialTheme.typography.headlineLarge)
+                    Text(
+                        "Your saved activity and progress",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            modifier = Modifier.weight(1f).testTag("history-tab-calendar"),
+                            selected = false,
+                            onClick = { showActivityCentre = false; showRecordManager = false },
+                            label = { Text("Calendar", maxLines = 1) }
+                        )
+                        FilterChip(
+                            modifier = Modifier.weight(1f).testTag("history-tab-activity"),
+                            selected = false,
+                            onClick = { showActivityCentre = true; showRecordManager = false },
+                            label = { Text("Activity", maxLines = 1) }
+                        )
+                        FilterChip(
+                            modifier = Modifier.weight(1f).testTag("history-tab-records"),
+                            selected = true,
+                            onClick = { },
+                            label = { Text("Records", maxLines = 1) }
+                        )
+                    }
+                }
+            },
+            records = managedRecords,
+            initialModule = ManagedRecordModule.entries.firstOrNull {
+                it.name == recordManagerModuleName
+            } ?: ManagedRecordModule.ALL,
+            onSetIncluded = onSetRecordIncluded,
+            onEdit = onEditRecord,
+            onDelete = onDeleteRecord,
+            onBulkSetIncluded = onBulkSetRecordsIncluded,
+            onBulkDelete = onBulkDeleteRecords,
+            modifier = modifier
+        )
+        return
+    }
+
     Column(modifier = modifier.fillMaxSize().padding(horizontal = DaymarkSpacing.pageHorizontal)) {
         Spacer(Modifier.height(DaymarkSpacing.pageTop))
         Text("Your history", style = MaterialTheme.typography.headlineLarge)
         Text(
-            when {
-                showRecordManager -> "Browse and manage saved records"
-                showActivityCentre -> "All your activity, in one place"
-                else -> "Your tracking history, by date"
-            },
+            if (showActivityCentre) "All your activity, in one place" else "Your tracking history, by date",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(if (showRecordManager) 8.dp else DaymarkSpacing.section))
+        Spacer(Modifier.height(DaymarkSpacing.section))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -381,21 +433,6 @@ fun CalendarScreen(
                     showActivityCentre = false
                     showRecordManager = true
                 },
-                modifier = Modifier.weight(1f)
-            )
-        } else if (showRecordManager) {
-            RecordManagerScreen(
-                title = "Manage records",
-                subtitle = "",
-                records = managedRecords,
-                initialModule = ManagedRecordModule.entries.firstOrNull {
-                    it.name == recordManagerModuleName
-                } ?: ManagedRecordModule.ALL,
-                onSetIncluded = onSetRecordIncluded,
-                onEdit = onEditRecord,
-                onDelete = onDeleteRecord,
-                onBulkSetIncluded = onBulkSetRecordsIncluded,
-                onBulkDelete = onBulkDeleteRecords,
                 modifier = Modifier.weight(1f)
             )
         } else {
