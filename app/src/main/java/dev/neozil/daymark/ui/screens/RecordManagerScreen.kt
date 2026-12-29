@@ -371,24 +371,11 @@ fun RecordManagerScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
+                Text(
+                    title,
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(title, style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "${visibleSummary.total} records · ${visibleSummary.included} included · ${visibleSummary.excluded} excluded",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-                TextButton(onClick = {
-                    newestFirst = !newestFirst
-                    selectedKeys = emptySet()
-                }) {
-                    Text(if (newestFirst) "Newest" else "Oldest", maxLines = 1)
-                }
+                    style = MaterialTheme.typography.titleLarge
+                )
                 TextButton(
                     onClick = {
                         selectionMode = !selectionMode
@@ -398,7 +385,7 @@ fun RecordManagerScreen(
             }
         }
 
-        item(key = "record-manager-module-date") {
+        item(key = "record-manager-module-date-sort") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -427,6 +414,12 @@ fun RecordManagerScreen(
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { showDateRange = !showDateRange }) {
                     Text(if (hasDateFilter) "Dates •" else "Dates", maxLines = 1)
+                }
+                TextButton(onClick = {
+                    newestFirst = !newestFirst
+                    selectedKeys = emptySet()
+                }) {
+                    Text(if (newestFirst) "Newest" else "Oldest", maxLines = 1)
                 }
             }
         }
@@ -462,6 +455,16 @@ fun RecordManagerScreen(
                     )
                 }
             }
+        }
+
+        item(key = "record-manager-summary") {
+            Text(
+                "§{visibleSummary.total} records · §{visibleSummary.included} included · §{visibleSummary.excluded} excluded",
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
         }
 
         if (showDateRange || hasDateFilter) {
